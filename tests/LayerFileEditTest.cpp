@@ -253,14 +253,27 @@ int main()
               << " checks=" << (IISHAREDCANVAS_ADDRESS_SANITIZED_TEST ? "asan-excluded" : "enabled") << '\n';
 
     DocumentFile stale;
+    CHECK(stale.lastAcknowledgedDocument() == nullptr);
     CHECK(stale.open(path).ok());
     DocumentEditor staleEditor(stale);
     const auto staleRevision = stale.revision();
+    CHECK(stale.lastAcknowledgedDocument() == stale.document());
+    const auto acknowledged = encodeIisc(*stale.document()).bytes;
     CHECK(editor.setLayerVisible("paint-layer", true).changed);
     CHECK(!staleEditor.setLayerName("paint-layer", "Final layer").ok());
     CHECK(stale.lastResult().code == DocumentFileCode::Conflict && stale.revision() == staleRevision);
     CHECK(!stale.isOpen() && !staleEditor.isBound());
+    CHECK(stale.document() == nullptr && stale.lastAcknowledgedDocument() &&
+          encodeIisc(*stale.lastAcknowledgedDocument()).bytes == acknowledged);
+    CHECK(!stale.open(path + ".missing").ok());
+    CHECK(stale.lastAcknowledgedDocument() &&
+          encodeIisc(*stale.lastAcknowledgedDocument()).bytes == acknowledged);
     CHECK(layerProperties(*findLayer(*file.document(), "paint-layer")).visible);
+    stale.close();
+    CHECK(stale.lastAcknowledgedDocument() == nullptr);
+    CHECK(stale.open(path).ok());
+    CHECK(stale.lastAcknowledgedDocument() == stale.document());
+    CHECK(layerProperties(*findLayer(*stale.lastAcknowledgedDocument(), "paint-layer")).visible);
     stale.close();
     Document snapshot;
     CHECK(DocumentFile::readSnapshot(path, snapshot).ok());

@@ -48,6 +48,10 @@ if (!renamed.ok() || !bitmap.setPixel(10, 20, 0xff336699U)) {
 
 ## 거래 및 실패
 
+연결이 충돌이나 불확실한 기록 결과로 무효화된 뒤에도 `lastAcknowledgedDocument()`는 이 소유자가 마지막으로 확인한 로컬 문서의 읽기 전용 참조를 제공한다. 이는 현재 디스크 내용을 보증하지 않으며, `isOpen()`이 거짓이면 편집·저장 바인딩을 다시 열기 전까지 사용할 수 없다. 반환 참조는 복사본이 아니므로 성공한 편집은 내용을 갱신하고 내부 참조를 무효화할 수 있다. 소유 스레드에서만 관찰하고 `close()`, 성공한 `open()`·`create()` 또는 소유자 소멸 전까지만 유효하다. 연결이 없었던 새 소유자와 명시적으로 닫힌 소유자는 null을 반환한다. 실패한 재열기나 새 파일 생성은 이전 로컬 참조를 대체하지 않는다. 기존 `document()`는 열린 작업 파일에 대해서만 값을 제공한다.
+
+이 접근자는 C++ `DocumentFile` API다. 현재 Python API에는 작업 파일 소유자나 이 접근자가 노출되지 않는다.
+
 In-process source access is coordinated by native file identity, including hard
 links. Working-file create/open/revision reads, edit transactions and read-only
 preview backup use the same iiFileProvider Native access token. Idle bindings do

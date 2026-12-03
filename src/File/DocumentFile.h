@@ -9,6 +9,9 @@
 #include <string>
 #include <string_view>
 
+// Source-level feature detection for consumers that support older releases.
+#define IISHAREDCANVAS_LAST_ACKNOWLEDGED_DOCUMENT_API 1
+
 namespace iiSharedCanvas {
 
 namespace detail { struct PreparedBitmapChange; class IiscInputAccess; class AssetLayerGuard; class BitmapHistoryPublication; }
@@ -89,6 +92,13 @@ public:
 
     [[nodiscard]] bool isOpen() const noexcept;
     [[nodiscard]] const Document *document() const noexcept;
+    // Borrow the last locally acknowledged document, including after a
+    // conflict invalidates the connection. It does not assert current disk
+    // contents or grant editing authority. Null before open/create and after
+    // explicit close. Owner-thread only; valid until close, successful
+    // open/create, or destruction. Successful edits may change its contents
+    // and invalidate references into it; a failed reopen preserves it.
+    [[nodiscard]] const Document *lastAcknowledgedDocument() const noexcept;
     [[nodiscard]] const std::string &filePath() const noexcept;
     [[nodiscard]] std::uint64_t revision() const noexcept;
     [[nodiscard]] std::uint32_t storageVersion() const noexcept;

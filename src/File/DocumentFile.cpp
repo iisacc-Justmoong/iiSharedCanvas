@@ -25,6 +25,7 @@ namespace {
 constexpr int ApplicationId = 0x49495343; // IISC, distinct from other SQLite files.
 constexpr int StorageVersion = 1;
 static_assert(noexcept(std::declval<detail::PreparedDocumentCommit&>().commit()));
+static_assert(std::is_nothrow_move_assignable_v<std::string>);
 constexpr const char *StateSchema =
     "CREATE TABLE canvas_state (singleton INTEGER PRIMARY KEY CHECK(singleton=1), "
     "revision INTEGER NOT NULL CHECK(revision>=0))";
@@ -271,6 +272,7 @@ DocumentFileResult DocumentFile::create(const std::string &path, const Document 
         return m_impl->fail(DocumentFileCode::AlreadyOpen, "a working file is already open");
     }
     std::string createdPath;
+    bool created = false;
     try {
         auto encoded = detail::encodeDocumentRecords(document, nullptr, limits);
         requireEncoding(encoded.error);
@@ -279,9 +281,13 @@ DocumentFileResult DocumentFile::create(const std::string &path, const Document 
         requireEncoding(decoded.error);
         detail::PreparedDocumentCommit prepared(m_impl->document, decoded.document);
         const auto target = absolutePath(path);
-        iiFileProvider::File::create(QString::fromStdString(target), {});
+        // Prepare allocation before publishing any of the new owner state.
+        auto publishedPath = target;
         createdPath = target;
-        auto access = std::make_unique<SourceAccess>(std::filesystem::u8path(target));
+        const auto nativeTarget = std::filesystem::u8path(target);
+        iiFileProvider::File::create(QString::fromStdString(target), {});
+        created = true;
+        auto access = std::make_unique<SourceAccess>(nativeTarget);
         std::unique_lock sourceLock(*access);
         auto database = std::make_unique<Database>(target);
         database->configureDurable();
@@ -297,25 +303,25 @@ DocumentFileResult DocumentFile::create(const std::string &path, const Document 
         m_impl->access = std::move(access);
         m_impl->database = std::move(database);
         prepared.commit();
-        m_impl->path = target;
+        m_impl->path = std::move(publishedPath);
         m_impl->limits = limits;
         m_impl->revision = 0;
         ++m_impl->generation;
         m_impl->statistics = statistics;
         m_impl->result = {DocumentFileCode::None, true, {}};
         sourceLock.unlock();
-        iiFileProvider::native::Presentation::enqueue(std::filesystem::u8path(target));
+        iiFileProvider::native::Presentation::enqueue(nativeTarget);
         return m_impl->result;
     } catch (const FileFailure &error) {
-        if (!createdPath.empty()) {
+        if (created) {
             removeCreated(createdPath);
         }
         return m_impl->fail(error.code, error.what());
     } catch (const iiFileProvider::FileError &error) {
-        removeCreated(createdPath);
+        if (created) removeCreated(createdPath);
         return m_impl->fail(storageCode(error.code()), error.what());
     } catch (const std::exception &error) {
-        if (!createdPath.empty()) {
+        if (created) {
             removeCreated(createdPath);
         }
         return m_impl->fail(DocumentFileCode::IoError, error.what());
@@ -377,6 +383,8 @@ DocumentFileResult DocumentFile::open(const std::string &path, SerializationLimi
     }
     try {
         const auto target = absolutePath(path);
+        // A failed allocation cannot replace the previous acknowledged state.
+        auto publishedPath = target;
         auto access = std::make_unique<SourceAccess>(std::filesystem::u8path(target));
         std::lock_guard sourceLock(*access);
         if (iiFileProvider::File::readPrefix(QString::fromStdString(target), 16)
@@ -409,7 +417,7 @@ DocumentFileResult DocumentFile::open(const std::string &path, SerializationLimi
         m_impl->access = std::move(access);
         m_impl->database = std::move(database);
         prepared.commit();
-        m_impl->path = target;
+        m_impl->path = std::move(publishedPath);
         m_impl->limits = limits;
         m_impl->revision = static_cast<std::uint64_t>(revision);
         m_impl->dataVersion = dataVersion;
@@ -443,6 +451,10 @@ void DocumentFile::close() noexcept
 
 bool DocumentFile::isOpen() const noexcept { return m_impl->database != nullptr; }
 const Document *DocumentFile::document() const noexcept { return isOpen() ? &m_impl->document : nullptr; }
+const Document *DocumentFile::lastAcknowledgedDocument() const noexcept
+{
+    return m_impl->path.empty() ? nullptr : &m_impl->document;
+}
 Document *DocumentFile::boundDocument() noexcept { return isOpen() ? &m_impl->document : nullptr; }
 const std::string &DocumentFile::filePath() const noexcept { return m_impl->path; }
 std::uint64_t DocumentFile::revision() const noexcept { return m_impl->revision; }

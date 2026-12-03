@@ -52,7 +52,7 @@ encoder contract](docs/VIDEO_FRAME_ENCODER.md) for its limits.
 The [Qt migration status](docs/QT_MIGRATION.md) records the remaining feature
 and SDK-independence work; the legacy Qt API remains the default for now.
 
-Current source package: **0.40.0**. Native `DocumentHistory` provides a
+Current source package: **0.40.1**. Native `DocumentHistory` provides a
 staged final-pixel preview: borrowed tiles and optional infinite-canvas growth
 remain separate from the owner until one synchronous commit. Cancel leaves the
 document revision unchanged. Synchronous frame, layer, tile, region and
@@ -743,7 +743,7 @@ are header-inline. Windows shared-library consumers therefore do not depend on
 an unexported member symbol when inspecting a result returned by an exported
 operation.
 
-The current C++ package version is 0.40.0 with SOVERSION 0.40. The legacy CMake
+The current C++ package version is 0.40.1 with SOVERSION 0.40. The legacy CMake
 package matches exact versions; Native accepts compatible patches within the
 same minor version. Consumers must rebuild against 0.34 or later to use the new editor
 layouts. The canonical snapshot model is version 1.29;
