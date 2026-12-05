@@ -1,5 +1,6 @@
 """Verify the Python sequence surface against a native, owned-media fixture."""
 import subprocess
+import math
 import sys
 import tempfile
 from pathlib import Path
@@ -333,17 +334,19 @@ with canvas() as value:
                  {"key": "empty", "type": "null", "value": None},
                  {"key": "flag", "type": "bool", "value": True},
                  {"key": "integer", "type": "int", "value": 42},
-                 {"key": "number", "type": "number", "value": 2.5},
+                 {"key": "number", "type": "number", "value": 1.0000000000000002},
                  {"key": "text", "type": "string", "value": "가나다"},
                  {"key": "ratio", "type": "rational", "value": [3, 2]},
                  {"key": "color", "type": "color", "value": [.1, .2, .3, .4]},
                  {"key": "point", "type": "vector2", "value": [3., 4.]},
-                 {"key": "values", "type": "numbers", "value": [1., 2., 3.]},
+                 {"key": "values", "type": "numbers", "value": [1e-12, 1e12, -0.0, 1.0000000000000002]},
              ]}
     value.edit_caption("sequence", "subtitles", identifier="caption", text="내용",
                        start=0, duration=4, style=style)
     snapshot = value.sequence_snapshot()["sequences"][0]
     assert snapshot["tracks"][1]["clips"][0]["style"] == style
+    numeric_values = snapshot["tracks"][1]["clips"][0]["style"]["properties"][-1]["value"]
+    assert math.copysign(1.0, numeric_values[2]) == -1.0
     with CanvasDocument.from_bytes(value.to_bytes(), library=library) as reopened:
         snapshot = reopened.sequence_snapshot()["sequences"][0]
         assert snapshot["timecode"] == code

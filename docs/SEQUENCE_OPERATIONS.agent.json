@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/SEQUENCE_OPERATIONS.md",
-    "sha256": "d2415e51bc19dbe6618d209c48bb863c01c7748b51389ff6d9826d657c37b492",
-    "bytes": 11526,
-    "line_count": 46,
+    "sha256": "3f193aee2077aaca06e6c84f92cc011d28788784de931a6f4698f74135c4e134",
+    "bytes": 11899,
+    "line_count": 48,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -261,7 +261,7 @@
       "kind": "paragraph",
       "start_line": 33,
       "end_line": 33,
-      "raw": "Python `CanvasDocument`는 저장된 시퀀스의 조회, 원본 프레임 대응, 설정·트랙 변경, 분할·트림·확장, Lift·Extract·공백, 전환, 복사·이동, 정리, 자막, 추적 및 리프레임을 노출한다. Python 자막 생성은 생성형 텍스트 소스를 사용하며 모든 C++ 자막 스타일 필드와 사용자 속성, 시퀀스 타임코드 설정을 노출한다. Python은 빈 시퀀스 프로젝트를 만들 수 있으며 다른 문서가 소유한 시퀀스 프로젝트와 미디어 전체를 사본으로 가져올 수 있다. 기존 프로젝트를 덮어쓰려면 명시적으로 `replace=True`를 전달하며 복사와 생성은 각각 하나의 세션 이력 항목이다. Python의 `sequence_project_model`과 `timeline_default`는 모든 집계 필드, 선택값, 변형 및 바이트를 형식 태그가 있는 값 트리로 읽고 구성한다. `sequence_owned_media`와 `set_sequence_project_model`은 원본 바이트를 복사하며 프로젝트 교체를 단일 이력으로 게시한다. `edit_sequence_settings`의 `timecode`는 모든 시간코드 필드를 설정하거나 `None`으로 삭제하며 다른 설정과 함께 하나의 이력으로 게시한다. `edit_caption`의 `style`은 글꼴, 세 가지 색, 외곽선, 서식, 정렬, 쓰기 방향 및 모든 형식의 사용자 속성을 한 편집으로 교체한다. `sequence_snapshot`은 저장된 시간코드와 자막 스타일을 반환한다.\n"
+      "raw": "Python `CanvasDocument`는 저장된 시퀀스의 조회, 원본 프레임 대응, 설정·트랙 변경, 분할·트림·확장, Lift·Extract·공백, 전환, 복사·이동, 정리, 자막, 추적 및 리프레임을 노출한다. Python 자막 생성은 생성형 텍스트 소스를 사용하며 모든 C++ 자막 스타일 필드와 사용자 속성, 시퀀스 타임코드 설정을 노출한다. Python은 빈 시퀀스 프로젝트를 만들 수 있으며 다른 문서가 소유한 시퀀스 프로젝트와 미디어 전체를 사본으로 가져올 수 있다. 기존 프로젝트를 덮어쓰려면 명시적으로 `replace=True`를 전달하며 복사와 생성은 각각 하나의 세션 이력 항목이다. Python의 `sequence_project_model`과 `timeline_default`는 모든 집계 필드, 선택값, 변형 및 바이트를 형식 태그가 있는 값 트리로 읽고 구성한다. `sequence_owned_media`와 `set_sequence_project_model`은 원본 바이트를 복사하며 프로젝트 교체를 단일 이력으로 게시한다. `edit_sequence_settings`의 `timecode`는 모든 시간코드 필드를 설정하거나 `None`으로 삭제하며 다른 설정과 함께 하나의 이력으로 게시한다. `edit_caption`의 `style`은 글꼴, 세 가지 색, 외곽선, 서식, 정렬, 쓰기 방향 및 모든 형식의 사용자 속성을 한 편집으로 교체한다. `sequence_snapshot`은 저장된 시간코드와 자막 스타일을 반환한다. 시퀀스의 실수 JSON은 로캘에 영향을 받지 않는 소수점과 왕복 정밀도를 유지하며, 구형 macOS·iOS 런타임에서는 표준 스트림을 사용한다.\n"
     },
     {
       "id": "b000034",
@@ -306,6 +306,20 @@
       "start_line": 46,
       "end_line": 46,
       "raw": "자동 검사는 문서 소유 바이트와 복사 격리, `.iisc` 왕복, 작업 파일과 세션 이력, 혼합 스트림 및 중첩 메타데이터, 편집 계획과 잠금, 원본 프레임 대응, Python 호출을 확인한다. 검출 모델의 실제 정확도와 완성된 시퀀스 렌더링은 이 테스트의 범위가 아니다.\n"
+    },
+    {
+      "id": "b000040",
+      "kind": "blank",
+      "start_line": 47,
+      "end_line": 47,
+      "raw": "\n"
+    },
+    {
+      "id": "b000041",
+      "kind": "paragraph",
+      "start_line": 48,
+      "end_line": 48,
+      "raw": "Windows 공유 라이브러리와 Python 시퀀스 브리지 사이의 내부 역직렬화 경계와 검증 범위는 [시퀀스 Python 브리지 계약](SEQUENCE_PYTHON_ABI.md)을 따른다.\n"
     }
   ],
   "outline": [

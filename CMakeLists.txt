@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.31)
-project(iiSharedCanvas VERSION 0.40.1 LANGUAGES CXX)
+project(iiSharedCanvas VERSION 0.40.2 LANGUAGES CXX)
 include(./cmake/ModuleImports.cmake)
 # File creation is owned by iiFileProvider.
 
@@ -295,6 +295,8 @@ add_library(iiSharedCanvasCore ${IISHAREDCANVAS_LIBRARY_TYPE}
         src/Layered/OpenRasterParser_p.hpp
         src/Layered/PsdParser.cpp
         src/Layered/PsdParser_p.hpp
+        src/Layered/PsdPixelAspect_p.cpp
+        src/Layered/PsdPixelAspect_p.hpp
         src/Layered/PsdWriter.cpp
         src/Layered/PsdWriter_p.hpp
         src/Media/MediaIo.cpp
@@ -546,6 +548,11 @@ install(FILES
         DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/iiSharedCanvas)
 
 if(BUILD_TESTING)
+    if(MINGW AND IISHAREDCANVAS_BUILD_SHARED)
+        add_test(NAME iiSharedCanvas.WindowsHistoryExport COMMAND "${CMAKE_COMMAND}"
+            "-DNM=${CMAKE_NM}" "-DIMPORT_LIBRARY=$<TARGET_LINKER_FILE:iiSharedCanvasNative>"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_history_export.cmake")
+    endif()
     add_test(NAME iiSharedCanvas.PackageVersion COMMAND "${CMAKE_COMMAND}"
         "-DVERSION_FILE=${CMAKE_CURRENT_BINARY_DIR}/iiSharedCanvasConfigVersion.cmake"
         "-DTEST_DIRECTORY=${CMAKE_CURRENT_BINARY_DIR}/tests/package-version"

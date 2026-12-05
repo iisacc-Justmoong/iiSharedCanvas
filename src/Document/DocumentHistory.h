@@ -37,7 +37,9 @@ enum class DocumentHistoryCode {
     None, NotBound, InvalidArgument, BudgetExceeded, LimitExceeded, Conflict,
     EditRejected, PersistenceFailure, NoUndo, NoRedo, Reentrant, PreviewActive, NoPreview
 };
-struct DocumentHistoryResult {
+// Value returned to the caller after a history operation. Its diagnostic
+// accessor is part of the native shared-library ABI on every platform.
+struct IISHAREDCANVAS_EXPORT DocumentHistoryResult {
     DocumentHistoryCode code = DocumentHistoryCode::None;
     bool changed = false;
     std::size_t entryBytes = 0;

@@ -1,5 +1,6 @@
 #include "Layered/PsdParser_p.hpp"
 #include "Layered/BlendModeMapping_p.hpp"
+#include "Layered/PsdPixelAspect_p.hpp"
 
 #include "Native/Media_p.hpp"
 
@@ -149,14 +150,15 @@ void additionalLayerData(Reader &extra, LayerRecord &record,
     }
 }
 
-void imageResources(Reader &resources, const LayeredDocumentImportOptions &options, MediaIoResult &result)
+std::optional<DocumentPixelAspectRatio> imageResources(Reader &resources, const LayeredDocumentImportOptions &options, MediaIoResult &result)
 {
-    if (resources.remaining()) {
-        warning(result, "PSD image resources are not retained in the imported canvas document");
-    }
+    std::optional<DocumentPixelAspectRatio> pixelAspect;
     while (resources.remaining()) {
         if (resources.key() != "8BIM") { invalid("PSD image resource signature is invalid"); }
         const auto id = resources.u16();
+        if (id != 1064) {
+            warning(result, "PSD image resources other than pixel aspect ratio are not retained in the imported canvas document");
+        }
         const auto nameSize = resources.u8(); resources.take(nameSize);
         if ((nameSize + 1) & 1U) { resources.take(1); }
         const auto size = resources.u32(); const auto data = resources.take(size);
@@ -170,15 +172,20 @@ void imageResources(Reader &resources, const LayeredDocumentImportOptions &optio
             if (data.size() != 1 || data[0] > 1) { invalid("PSD ICC untagged-profile flag must be one Boolean byte"); }
             if (data[0] != 0) { unsupported("PSD intentionally untagged color data cannot be interpreted as sRGB"); }
         } else if (id == 1064) {
+            if (pixelAspect) { invalid("PSD pixel aspect resource is duplicated"); }
             Reader aspect(data);
             const auto version = aspect.u32();
             const auto high = aspect.u32(), low = aspect.u32();
             if ((version != 1 && version != 2) || aspect.remaining()) { invalid("PSD pixel aspect resource is invalid"); }
-            if (high != 0x3ff00000 || low != 0) { unsupported("PSD non-square pixel aspect ratios are not supported"); }
+            const auto parsed = psdPixelAspect(high, low);
+            if (parsed.error == PsdAspectError::Invalid) { invalid("PSD pixel aspect ratio must be finite and positive"); }
+            if (parsed.error == PsdAspectError::Unsupported) { unsupported("PSD pixel aspect ratio cannot be represented"); }
+            pixelAspect = parsed.ratio;
         } else if (id == 1065 || id == 1075 || id == 1078) {
             unsupported("PSD layer comps and timeline metadata are not supported");
         }
     }
+    return pixelAspect;
 }
 
 RasterBlendMode blendMode(std::string_view key)
@@ -302,7 +309,7 @@ Document parse(std::span<const std::uint8_t> bytes, const LayeredDocumentImportO
     const auto depth = file.u16(), mode = file.u16();
     if (depth != 8 || mode != 3) { unsupported("Only 8-bit RGB layered PSD documents are supported"); }
     if (file.u32() != 0) { invalid("RGB PSD color-mode data must be empty"); }
-    auto resources = file.section(); imageResources(resources, options, result);
+    auto resources = file.section(); const auto pixelAspect = imageResources(resources, options, result);
     auto layerAndMask = file.section();
     if (layerAndMask.remaining() == 0) { unsupported("PSD has no editable raster layers; composite fallback is disabled"); }
     auto info = layerAndMask.section();
@@ -396,6 +403,7 @@ Document parse(std::span<const std::uint8_t> bytes, const LayeredDocumentImportO
     validateMergedImage(file, width, height, compositeChannels);
 
     Document document; document.extent = {std::int32_t(width), std::int32_t(height)};
+    document.pixelAspectRatio = pixelAspect.value_or(DocumentPixelAspectRatio{});
     document.assets.resize(count); document.layers.resize(count);
     for (std::size_t index = 0; index < records.size(); ++index) {
         auto &record = records[index];

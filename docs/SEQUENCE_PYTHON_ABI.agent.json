@@ -1,0 +1,91 @@
+{
+  "format": "iisacc.agent-document",
+  "schema_version": 1,
+  "document_id": "urn:iisacc:document:c0f3bec48ceeb50b619f12f22789f41b57d878ba8fa76a0aac494a3845d23d82",
+  "project": {
+    "id": "urn:iisacc:project:SDK%2FiiSharedCanvas",
+    "name": "iiSharedCanvas",
+    "root": "SDK/iiSharedCanvas",
+    "kind": "sdk"
+  },
+  "source": {
+    "path": "docs/SEQUENCE_PYTHON_ABI.md",
+    "sha256": "e01535bf5ac631e84963666e5078a02388736ecb1d32b6824d2264b883e7b28b",
+    "bytes": 1347,
+    "line_count": 9,
+    "encoding": "utf-8",
+    "language": "ko"
+  },
+  "document": {
+    "title": "Windows 시퀀스 Python 브리지 경계 계약",
+    "role": "guide",
+    "authority": "markdown_source"
+  },
+  "blocks": [
+    {
+      "id": "b000001",
+      "kind": "heading",
+      "start_line": 1,
+      "end_line": 1,
+      "raw": "# Windows 시퀀스 Python 브리지 경계 계약\n",
+      "level": 1,
+      "title": "Windows 시퀀스 Python 브리지 경계 계약"
+    },
+    {
+      "id": "b000002",
+      "kind": "blank",
+      "start_line": 2,
+      "end_line": 2,
+      "raw": "\n"
+    },
+    {
+      "id": "b000003",
+      "kind": "paragraph",
+      "start_line": 3,
+      "end_line": 3,
+      "raw": "상태: Windows 공유 라이브러리의 내부 시퀀스 역직렬화 경계를 수정해 Python 시퀀스 브리지가 링크된다.\n"
+    },
+    {
+      "id": "b000004",
+      "kind": "blank",
+      "start_line": 4,
+      "end_line": 4,
+      "raw": "\n"
+    },
+    {
+      "id": "b000005",
+      "kind": "paragraph",
+      "start_line": 5,
+      "end_line": 5,
+      "raw": "Python 브리지는 검증된 시퀀스 데이터를 기존 단일 역직렬화 경로로 전달하며 별도의 코덱 구현이나 새 문서 형식을 만들지 않는다. 해당 경로는 입력 바이트와 제한을 호출 동안만 빌리고 결과를 소유값으로 반환한다. 실패 시 기존 캔버스·시퀀스·미디어와 이력을 보존한다. 디코더는 SDK 내부의 네이티브 라이브러리와 Python 어댑터 사이에서만 사용하며 공개 설치 헤더에 새 API를 추가하지 않는다.\n"
+    },
+    {
+      "id": "b000006",
+      "kind": "blank",
+      "start_line": 6,
+      "end_line": 6,
+      "raw": "\n"
+    },
+    {
+      "id": "b000007",
+      "kind": "paragraph",
+      "start_line": 7,
+      "end_line": 7,
+      "raw": "Windows 공유 빌드에서는 내부 브리지가 필요한 디코더 심볼을 가져오기 라이브러리에서 사용할 수 있어야 한다. 자동 검사는 가져오기 라이브러리의 심볼과 Python DLL 링크를 확인하며 플랫폼 대상 코드를 실행했다고 주장하지 않는다. 호스트 Python 시퀀스 회귀는 기존 입력·오류·이력 계약을 계속 검증한다.\n"
+    },
+    {
+      "id": "b000008",
+      "kind": "blank",
+      "start_line": 8,
+      "end_line": 8,
+      "raw": "\n"
+    },
+    {
+      "id": "b000009",
+      "kind": "paragraph",
+      "start_line": 9,
+      "end_line": 9,
+      "raw": "Windows 가져오기 라이브러리의 심볼 검사와 Python DLL 교차 빌드가 통과했다. Windows에서 Python 인터페이스를 실행한 증거는 아니며 호스트 Python 검사는 별도로 수행했다.\n"
+    }
+  ]
+}

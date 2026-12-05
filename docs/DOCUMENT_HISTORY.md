@@ -20,7 +20,7 @@ iiSharedCanvas Native 0.35.14의 `DocumentHistory`는 하나의 `Document` 또�
 Undo는 마스크, 이름, 페인트 순서로 실행된다. Redo는 반대 순서이다. 성공한 새
 명령은 남은 Redo를 버리고 결과에 그 수를 돌려준다. 값이 바뀌지 않는 명령이나
 거부된 명령은 Redo와 커서를 유지한다. `undoLabel`과 `redoLabel`의 문자열 뷰는
-다음 변경 호출 또는 이력 소멸 전까지만 보유한다.
+다음 변경 호출 또는 이력 소멸 전까지만 보유한다. `DocumentHistoryResult::message()`는 Windows를 포함한 Native 공유 라이브러리의 공개 오류 설명이다.
 
 ```cpp
 #include <Document/DocumentHistory.h>

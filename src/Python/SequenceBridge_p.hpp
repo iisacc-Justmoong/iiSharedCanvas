@@ -63,6 +63,18 @@ void sourceMatchJson(std::string &out, const TimelineSourceFrameMatch &match) {
     out += "]}";
 }
 void sequenceJsonDouble(std::string &out, double value) {
+#if defined(__APPLE__) && ((defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__) && __ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__ < 130300) || (defined(__ENVIRONMENT_IPHONE_OS_VERSION_MIN_REQUIRED__) && __ENVIRONMENT_IPHONE_OS_VERSION_MIN_REQUIRED__ < 160400))
+    // Floating-point to_chars is unavailable in older Apple runtimes. The
+    // classic locale and max_digits10 retain the JSON decimal contract and
+    // round-trip precision without reading process-global locale state.
+    std::ostringstream stream;
+    stream.imbue(std::locale::classic());
+    stream << std::setprecision(std::numeric_limits<double>::max_digits10) << value;
+    if (!stream) throw std::runtime_error("cannot encode sequence number");
+    const auto rendered = stream.str();
+    out += rendered;
+    if (rendered.find_first_of(".eE") == std::string::npos) out += ".0";
+#else
     std::array<char, 64> buffer{};
     const auto converted = std::to_chars(buffer.data(), buffer.data()+buffer.size(), value,
                                          std::chars_format::general, std::numeric_limits<double>::max_digits10);
@@ -70,6 +82,7 @@ void sequenceJsonDouble(std::string &out, double value) {
     out.append(buffer.data(), converted.ptr);
     if (std::find_if(buffer.data(),converted.ptr,[](char c){return c=='.'||c=='e'||c=='E';})==converted.ptr)
         out+=".0";
+#endif
 }
 // These projections retain every TimelinePropertyValue alternative. The C
 // inputs are borrowed; the native values returned here own all text and arrays.

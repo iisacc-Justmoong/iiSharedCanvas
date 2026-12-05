@@ -21,7 +21,7 @@ add_library(iiSharedCanvasNative ${_iisc_native_type}
     src/Timeline/TimelineEditor.cpp src/Timeline/TimelineProject.cpp src/Timeline/TimelineProjectCodec_p.cpp src/Timeline/SequencePlanning.cpp src/Timeline/FrameMatching.cpp src/Timeline/SequenceRasterFlatten.cpp src/Video/VideoFrameDecoder.cpp src/Video/VideoFrameEncoder.cpp src/Video/OpticalFlow.cpp
     src/Metadata/StableDiffusionMetadata.cpp src/Metadata/StableDiffusionGenerationParameters.cpp
     src/Native/DocumentFile.cpp src/Native/WorkingFileTiles_p.cpp src/Native/IiscInput.cpp src/Native/IiscUpgrade.cpp
-    src/Native/Media.cpp src/Native/PngText.cpp src/Native/Qoi.cpp src/Native/BitmapCodec.cpp src/Native/VectorPdf.cpp src/Native/TimelineXmlWriter.cpp src/Native/TimelineInterchange.cpp src/Native/PsdParser.cpp src/Native/PsdWriter.cpp src/Native/LayeredDocumentCodec.cpp src/Native/OpenRasterParser.cpp ${_native_control_sources})
+    src/Native/Media.cpp src/Native/PngText.cpp src/Native/Qoi.cpp src/Native/BitmapCodec.cpp src/Native/VectorPdf.cpp src/Native/TimelineXmlWriter.cpp src/Native/TimelineInterchange.cpp src/Layered/PsdPixelAspect_p.cpp src/Native/PsdParser.cpp src/Native/PsdWriter.cpp src/Native/LayeredDocumentCodec.cpp src/Native/OpenRasterParser.cpp ${_native_control_sources})
 add_library(iiSharedCanvas::Native ALIAS iiSharedCanvasNative)
 add_library(iiSharedCanvas::Core ALIAS iiSharedCanvasNative)
 target_compile_features(iiSharedCanvasNative PUBLIC cxx_std_23)
@@ -136,6 +136,11 @@ if(IISHAREDCANVAS_BUILD_NATIVE_CLI)
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 if(BUILD_TESTING)
+    if(MINGW AND IISHAREDCANVAS_BUILD_SHARED)
+        add_test(NAME iiSharedCanvas.Native.WindowsSequencePythonExport COMMAND "${CMAKE_COMMAND}"
+            "-DNM=${CMAKE_NM}" "-DIMPORT_LIBRARY=$<TARGET_LINKER_FILE:iiSharedCanvasNative>"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/windows_sequence_python_export.cmake")
+    endif()
     if(WIN32)
         add_library(iiSharedCanvasWindowsHeaderMacros OBJECT tests/WindowsHeaderMacrosTest.cpp)
         target_link_libraries(iiSharedCanvasWindowsHeaderMacros PRIVATE iiSharedCanvas::Native)
@@ -183,6 +188,10 @@ if(BUILD_TESTING)
     add_executable(iiSharedCanvasNativeDocumentCommitTest tests/DocumentCommitTest.cpp)
     target_link_libraries(iiSharedCanvasNativeDocumentCommitTest PRIVATE iiSharedCanvas::Native)
     add_test(NAME iiSharedCanvas.Native.DocumentCommit COMMAND iiSharedCanvasNativeDocumentCommitTest)
+    add_executable(iiSharedCanvasNativePsdAspectTest tests/NativePsdPixelAspect.cpp)
+    target_link_libraries(iiSharedCanvasNativePsdAspectTest PRIVATE iiSharedCanvas::Native)
+    add_test(NAME iiSharedCanvas.Native.PsdPixelAspect COMMAND iiSharedCanvasNativePsdAspectTest)
+    set_tests_properties(iiSharedCanvas.Native.PsdPixelAspect PROPERTIES TIMEOUT 120)
     add_executable(iiSharedCanvasNativeMedia tests/NativeMedia.cpp)
     target_link_libraries(iiSharedCanvasNativeMedia PRIVATE iiSharedCanvas::Native)
     add_test(NAME iiSharedCanvas.Native.Media COMMAND iiSharedCanvasNativeMedia "${_iisc_test_work}")

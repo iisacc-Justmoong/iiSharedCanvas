@@ -10,8 +10,8 @@
   },
   "source": {
     "path": "docs/MEDIA_IO.md",
-    "sha256": "b855c46d03b1e77c0b85d4f13708831ffd1a3ec8b3b91c2e91c17e9e0cdaf953",
-    "bytes": 22099,
+    "sha256": "fdace348b0bd3aef061b7646411c86d46f242076523309208e44e90f3cbaf84f",
+    "bytes": 22210,
     "line_count": 133,
     "encoding": "utf-8",
     "language": "ko"
@@ -115,7 +115,7 @@
       "kind": "paragraph",
       "start_line": 13,
       "end_line": 14,
-      "raw": "지원되는 픽셀 레이어는 별도의 `RasterAsset` / `StaticBitmapLayer` 쌍으로 매핑됩니다. 캔버스 크기, 아래에서 위로 순서, 이름, 가시성, 불투명도, 부호화된 오프셋 및 지원되는 블렌드 모드는 네이티브 편집 가능 필드로 유지됩니다. 소스 파일, 아카이브 엔트리 및 외부 디코더는 영구적으로 저장된 레이어 콘텐츠가 결코 되지 않습니다. OpenRaster 는 ZIP / XML 와 PNG 레이어 페이로드를 사용합니다. PSD 는 버전 1, 8비트 RGB 래스터 레이어를 지원하며, 완전한 Photoshop 장면 해석자가 아닙니다. 충실하게 표현될 수 없는 마스크, 조정 레이어, 지원되지 않는 그룹화/블렌드 및 기타 의미론은 거부되며, 숨겨진 것들도 포함됩니다. 중립 통과 ORA 그룹은 명시적인 경고와 함께 그룹 해제될 수 있습니다. 정확한 부분집합, 압축 모드, 메타데이터/색상 처리 및 거부 규칙은 [OPENRASTER_IMPORT .md](OPENRASTER_IMPORT.md) 에 명시되어 있으며\n[PSD_IMPORT.md](PSD_IMPORT.md).\n"
+      "raw": "지원되는 픽셀 레이어는 별도의 `RasterAsset` / `StaticBitmapLayer` 쌍으로 매핑됩니다. 캔버스 크기, 아래에서 위로 순서, 이름, 가시성, 불투명도, 부호화된 오프셋 및 지원되는 블렌드 모드는 네이티브 편집 가능 필드로 유지됩니다. 소스 파일, 아카이브 엔트리 및 외부 디코더는 영구적으로 저장된 레이어 콘텐츠가 결코 되지 않습니다. OpenRaster 는 ZIP / XML 와 PNG 레이어 페이로드를 사용합니다. PSD 는 버전 1, 8비트 RGB 래스터 레이어를 지원하며, 완전한 Photoshop 장면 해석자가 아닙니다. 충실하게 표현될 수 없는 마스크, 조정 레이어, 지원되지 않는 그룹화/블렌드 및 기타 의미론은 거부되며, 숨겨진 것들도 포함됩니다. 중립 통과 ORA 그룹은 명시적인 경고와 함께 그룹 해제될 수 있습니다. 지원 가능한 PSD 픽셀 종횡비는 이미지 리소스에서 문서의 유리수 값으로 복원한다. 정확한 부분집합, 압축 모드, 메타데이터/색상 처리 및 거부 규칙은 [OPENRASTER_IMPORT .md](OPENRASTER_IMPORT.md) 에 명시되어 있으며\n[PSD_IMPORT.md](PSD_IMPORT.md).\n"
     },
     {
       "id": "b000014",

@@ -8,7 +8,10 @@
 #include <cstdio>
 #include <exception>
 #include <limits>
+#include <iomanip>
+#include <locale>
 #include <memory>
+#include <sstream>
 #include <stdexcept>
 #include <string_view>
 #include <unordered_set>

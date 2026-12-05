@@ -10,8 +10,8 @@
   },
   "source": {
     "path": "docs/DOCUMENT_HISTORY.md",
-    "sha256": "bfcee65135bf9a951a1ee028af0e43efb3ed0b1b77619952d51a8deed21de71a",
-    "bytes": 29115,
+    "sha256": "3c9de59be2c2f9417118bf0dcd98dd99eda0e3ffceaeb60a9262e620ba866c31",
+    "bytes": 29235,
     "line_count": 344,
     "encoding": "utf-8",
     "language": "ko"
@@ -108,7 +108,7 @@
       "kind": "paragraph",
       "start_line": 19,
       "end_line": 23,
-      "raw": "예를 들어 페인트 패치, 레이어 이름, 마스크 패치를 차례로 적용하면 세 번의\nUndo는 마스크, 이름, 페인트 순서로 실행된다. Redo는 반대 순서이다. 성공한 새\n명령은 남은 Redo를 버리고 결과에 그 수를 돌려준다. 값이 바뀌지 않는 명령이나\n거부된 명령은 Redo와 커서를 유지한다. `undoLabel`과 `redoLabel`의 문자열 뷰는\n다음 변경 호출 또는 이력 소멸 전까지만 보유한다.\n"
+      "raw": "예를 들어 페인트 패치, 레이어 이름, 마스크 패치를 차례로 적용하면 세 번의\nUndo는 마스크, 이름, 페인트 순서로 실행된다. Redo는 반대 순서이다. 성공한 새\n명령은 남은 Redo를 버리고 결과에 그 수를 돌려준다. 값이 바뀌지 않는 명령이나\n거부된 명령은 Redo와 커서를 유지한다. `undoLabel`과 `redoLabel`의 문자열 뷰는\n다음 변경 호출 또는 이력 소멸 전까지만 보유한다. `DocumentHistoryResult::message()`는 Windows를 포함한 Native 공유 라이브러리의 공개 오류 설명이다.\n"
     },
     {
       "id": "b000008",
