@@ -335,6 +335,38 @@ int iisc_canvas_set_frame_count(IiscCanvasControl *c,uint32_t count)
         accepted(v.history.setTimeline(timeline,"Set frame count"));
     });
 }
+int iisc_canvas_video_frame_plan(IiscCanvasControl *c,const char *id,int operation,uint32_t frame,size_t budget,
+    uint8_t *output,size_t capacity,size_t *required)
+{
+    return invoke(c,[&](auto &v) {
+        if (operation<0 || operation>2 || !budget || budget>1048576)
+            throw std::invalid_argument("invalid video frame operation or entry budget");
+        const auto result=VideoSourceFramePlanner{}.execute(v.document,requiredString(id),
+            static_cast<VideoSourceFrameOperation>(operation),frame,budget);
+        if (!result.ok()) throw std::invalid_argument(result.error);
+        std::string json="{\"frames\":[";
+        for (std::size_t index=0;index<result.plan.frames.size();++index) {
+            if (index) json+=',';
+            const auto value=result.plan.frames[index];
+            json+=value ? std::to_string(*value) : "null";
+        }
+        json+="],\"range\":["+std::to_string(result.plan.range.firstFrame)+","+
+              std::to_string(result.plan.range.lastFrame)+"],\"timeline_frame_count\":"+
+              std::to_string(result.plan.timelineFrameCount)+"}";
+        jsonOutput(json,output,capacity,required);
+    });
+}
+int iisc_canvas_video_frame_edit(IiscCanvasControl *c,const char *id,int operation,uint32_t frame,size_t budget)
+{
+    return invoke(c,[&](auto &v) {
+        if (operation<0 || operation>2 || !budget || budget>1048576)
+            throw std::invalid_argument("invalid video frame operation or entry budget");
+        const auto result=VideoSourceFramePlanner{}.execute(v.document,requiredString(id),
+            static_cast<VideoSourceFrameOperation>(operation),frame,budget);
+        if (!result.ok()) throw std::invalid_argument(result.error);
+        accepted(v.history.applyVideoSourceFrames(result.plan));
+    });
+}
 int iisc_canvas_composite(IiscCanvasControl *c,const char *const *ids,size_t idCount,uint32_t frame,
     int32_t x,int32_t y,int32_t width,int32_t height,int32_t outWidth,int32_t outHeight,int sampling,
     const uint8_t *selection,size_t selectionSize,uint32_t *output,size_t count)
@@ -777,6 +809,54 @@ int iisc_canvas_group_assign(IiscCanvasControl *c,const char *layer,const char *
         if (!next.groups.assign(requiredString(layer),requiredString(group))) throw std::invalid_argument("invalid group membership");
         accepted(v.history.setSelectionLayerRelations(std::move(next))); });
 }
+int iisc_canvas_group_anchor(IiscCanvasControl *c,const char *id,const char *layer)
+{
+    return invoke(c,[&](auto &v) { auto next=v.document.relations;
+        if (!next.groups.setEmptyGroupAnchor(requiredString(id),requiredString(layer)))
+            throw std::invalid_argument("group was not found");
+        accepted(v.history.setSelectionLayerRelations(std::move(next))); });
+}
+int iisc_canvas_group_mask_set(IiscCanvasControl *c,const char *id,int32_t x,int32_t y,int32_t width,int32_t height,
+                               const uint8_t *data,size_t size,int enabled,int inverted,double density)
+{
+    return invoke(c,[&](auto &v) {
+        requiredString(id);
+        if (width<=0 || height<=0 || std::uint64_t(width)*height!=size ||
+            size>TiledMaskLimits{}.maximumDenseBytes || !data ||
+            (enabled!=0 && enabled!=1) || (inverted!=0 && inverted!=1))
+            throw std::invalid_argument("invalid group mask dimensions, storage or flags");
+        RasterMask raster{{width,height},{data,data+size}};
+        auto coverage=TiledMask::fromRaster({{x,y},{width,height}},{x,y},raster);
+        if (!coverage.ok()) throw std::invalid_argument(coverage.error);
+        auto next=v.document.relations;
+        LayerGroupMask mask{std::make_shared<TiledMask>(std::move(coverage.mask)),bool(enabled),bool(inverted),density};
+        if (!next.groups.setMask(id,std::move(mask))) throw std::invalid_argument("invalid group or mask settings");
+        accepted(v.history.setSelectionLayerRelations(std::move(next)));
+    });
+}
+int iisc_canvas_group_mask_clear(IiscCanvasControl *c,const char *id)
+{
+    return invoke(c,[&](auto &v) { requiredString(id); auto next=v.document.relations;
+        if (!next.groups.setMask(id,std::nullopt)) throw std::invalid_argument("group was not found");
+        accepted(v.history.setSelectionLayerRelations(std::move(next))); });
+}
+int iisc_canvas_group_mask_coverage(IiscCanvasControl *c,const char *id,int32_t x,int32_t y,uint8_t *out)
+{
+    return invoke(c,[&](auto &v) { const auto *group=v.document.relations.groups.find(requiredString(id));
+        if (!group || !group->mask || !group->mask->coverage || !out)
+            throw std::invalid_argument("group mask or output was not found");
+        *out=group->mask->coverage->coverage(x,y); });
+}
+int iisc_canvas_group_mask_info(IiscCanvasControl *c,const char *id,int32_t *x,int32_t *y,int32_t *width,int32_t *height,
+                                int *enabled,int *inverted,double *density)
+{
+    return invoke(c,[&](auto &v) { const auto *group=v.document.relations.groups.find(requiredString(id));
+        if (!group || !group->mask || !group->mask->coverage || !x || !y || !width || !height || !enabled || !inverted || !density)
+            throw std::invalid_argument("group mask or output was not found");
+        const auto domain=group->mask->coverage->domain();
+        *x=domain.origin.x; *y=domain.origin.y; *width=domain.extent.width; *height=domain.extent.height;
+        *enabled=group->mask->enabled; *inverted=group->mask->inverted; *density=group->mask->density; });
+}
 int iisc_canvas_link(IiscCanvasControl *c,const char *first,const char *second,int connect)
 {
     return invoke(c,[&](auto &v) { auto next=v.document.relations; requiredString(first); requiredString(second);
@@ -809,6 +889,7 @@ int iisc_canvas_relations(IiscCanvasControl *c,uint8_t *output,size_t capacity,s
             comma(); out+="{\"id\":"; jsonString(out,group.id); out+=",\"name\":"; jsonString(out,group.name);
             out+=",\"parent\":"; jsonString(out,group.parentId); out+=",\"mode\":";
             jsonString(out,group.mode==LayerGroupMode::PassThrough ? "pass_through" : "isolated");
+            out+=",\"empty_above_layer\":"; jsonString(out,group.emptyAboveLayerId);
             out+=group.visible ? ",\"visible\":true}" : ",\"visible\":false}";
         }
         out+="],\"memberships\":["; first=true;

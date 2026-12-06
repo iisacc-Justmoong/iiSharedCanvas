@@ -10,8 +10,8 @@
   },
   "source": {
     "path": "docs/CHANNEL_EXCHANGE.md",
-    "sha256": "a417827ac4f75d9a9036f5e76c86a5035265211001a818c3527ef4c670926a7f",
-    "bytes": 8546,
+    "sha256": "028ec82713b6bbfb207ceb7459f6195e100d37a26e5e004cbb9a4f4b3c06957b",
+    "bytes": 8533,
     "line_count": 102,
     "encoding": "utf-8",
     "language": "ko"
@@ -43,7 +43,7 @@
       "kind": "paragraph",
       "start_line": 3,
       "end_line": 4,
-      "raw": "상태: 아래 범위는 네이티브 C++와 Python에서 제공한다. 현재 저장 형식은 IISC 1.29,\n패키지 ABI는 0.40으로 유지한다. 이 채널 기능 자체는 문서 모델이나 파일 형식을 추가하지 않는다.\n"
+      "raw": "상태: 아래 범위는 네이티브 C++와 Python에서 제공한다. 현재 저장 형식은 IISC 1.31,\n패키지 ABI는 0.41이다. 이 채널 기능 자체는 문서 모델이나 파일 형식을 추가하지 않는다.\n"
     },
     {
       "id": "b000004",

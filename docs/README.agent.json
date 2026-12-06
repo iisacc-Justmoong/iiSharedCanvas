@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/README.md",
-    "sha256": "8b39af116d1c6d97215836aac6c18b7b170e72a5de2d20342fff3bb9e7af502e",
-    "bytes": 8559,
-    "line_count": 90,
+    "sha256": "626a1173dd834d93b4edc3842445c696fb25cdb1a9163b257b8c3d482e7ad8a4",
+    "bytes": 8865,
+    "line_count": 94,
     "encoding": "utf-8",
     "language": "en"
   },
@@ -488,6 +488,34 @@
       "start_line": 90,
       "end_line": 90,
       "raw": "[QOI 네이티브 코덱](NATIVE_QOI.md) ([agent JSON](NATIVE_QOI.agent.json)).\n"
+    },
+    {
+      "id": "b000014",
+      "kind": "blank",
+      "start_line": 91,
+      "end_line": 91,
+      "raw": "\n"
+    },
+    {
+      "id": "b000015",
+      "kind": "paragraph",
+      "start_line": 92,
+      "end_line": 92,
+      "raw": "레이어 그룹 마스크: [계약](LayerGroupMasks.md), [에이전트 JSON](LayerGroupMasks.agent.json).\n"
+    },
+    {
+      "id": "b000016",
+      "kind": "blank",
+      "start_line": 93,
+      "end_line": 93,
+      "raw": "\n"
+    },
+    {
+      "id": "b000017",
+      "kind": "paragraph",
+      "start_line": 94,
+      "end_line": 94,
+      "raw": "[원본 비디오 프레임 편집](VIDEO_SOURCE_FRAME_EDITS.md)과 [에이전트 계약](VIDEO_SOURCE_FRAME_EDITS.agent.json)은 형식, 원본 보존과 이력 및 검증 범위를 설명한다.\n"
     }
   ],
   "outline": [
@@ -570,13 +598,6 @@
       },
       {
         "block_id": "b000008",
-        "label": "JSON",
-        "target": "API.agent.json",
-        "kind": "relative",
-        "line": 12
-      },
-      {
-        "block_id": "b000008",
         "label": "`docs/API.md`",
         "target": "API.md",
         "kind": "relative",
@@ -585,9 +606,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "ARTBOARDS.agent.json",
+        "target": "API.agent.json",
         "kind": "relative",
-        "line": 13
+        "line": 12
       },
       {
         "block_id": "b000008",
@@ -599,9 +620,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "ARTBOARD_PRESENTATION.agent.json",
+        "target": "ARTBOARDS.agent.json",
         "kind": "relative",
-        "line": 14
+        "line": 13
       },
       {
         "block_id": "b000008",
@@ -613,9 +634,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "AUDIO_TIMELINE.agent.json",
+        "target": "ARTBOARD_PRESENTATION.agent.json",
         "kind": "relative",
-        "line": 15
+        "line": 14
       },
       {
         "block_id": "b000008",
@@ -627,9 +648,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "BINARY_LINE_CONTROL.agent.json",
+        "target": "AUDIO_TIMELINE.agent.json",
         "kind": "relative",
-        "line": 16
+        "line": 15
       },
       {
         "block_id": "b000008",
@@ -641,9 +662,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "BITMAP_CLOCK.agent.json",
+        "target": "BINARY_LINE_CONTROL.agent.json",
         "kind": "relative",
-        "line": 17
+        "line": 16
       },
       {
         "block_id": "b000008",
@@ -655,9 +676,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "BITMAP_FILE_REGIONS.agent.json",
+        "target": "BITMAP_CLOCK.agent.json",
         "kind": "relative",
-        "line": 18
+        "line": 17
       },
       {
         "block_id": "b000008",
@@ -669,9 +690,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "BITMAP_HISTORY.agent.json",
+        "target": "BITMAP_FILE_REGIONS.agent.json",
         "kind": "relative",
-        "line": 19
+        "line": 18
       },
       {
         "block_id": "b000008",
@@ -683,9 +704,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "BITMAP_INPUT.agent.json",
+        "target": "BITMAP_HISTORY.agent.json",
         "kind": "relative",
-        "line": 20
+        "line": 19
       },
       {
         "block_id": "b000008",
@@ -697,9 +718,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "BITMAP_PROCESSING.agent.json",
+        "target": "BITMAP_INPUT.agent.json",
         "kind": "relative",
-        "line": 21
+        "line": 20
       },
       {
         "block_id": "b000008",
@@ -711,9 +732,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "BITMAP_WET_BRUSH.agent.json",
+        "target": "BITMAP_PROCESSING.agent.json",
         "kind": "relative",
-        "line": 22
+        "line": 21
       },
       {
         "block_id": "b000008",
@@ -725,9 +746,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "BLUEPRINT.agent.json",
+        "target": "BITMAP_WET_BRUSH.agent.json",
         "kind": "relative",
-        "line": 23
+        "line": 22
       },
       {
         "block_id": "b000008",
@@ -739,9 +760,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "BUILD_LAYOUT.agent.json",
+        "target": "BLUEPRINT.agent.json",
         "kind": "relative",
-        "line": 24
+        "line": 23
       },
       {
         "block_id": "b000008",
@@ -753,9 +774,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "BuildComponents.agent.json",
+        "target": "BUILD_LAYOUT.agent.json",
         "kind": "relative",
-        "line": 25
+        "line": 24
       },
       {
         "block_id": "b000008",
@@ -767,9 +788,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "CANVAS_MEDIA.agent.json",
+        "target": "BuildComponents.agent.json",
         "kind": "relative",
-        "line": 26
+        "line": 25
       },
       {
         "block_id": "b000008",
@@ -781,9 +802,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "CHANNEL_EXCHANGE.agent.json",
+        "target": "CANVAS_MEDIA.agent.json",
         "kind": "relative",
-        "line": 27
+        "line": 26
       },
       {
         "block_id": "b000008",
@@ -795,9 +816,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "CONTROLNET_PARAMETERS.agent.json",
+        "target": "CHANNEL_EXCHANGE.agent.json",
         "kind": "relative",
-        "line": 28
+        "line": 27
       },
       {
         "block_id": "b000008",
@@ -809,9 +830,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "DEPENDENCIES.agent.json",
+        "target": "CONTROLNET_PARAMETERS.agent.json",
         "kind": "relative",
-        "line": 29
+        "line": 28
       },
       {
         "block_id": "b000008",
@@ -823,9 +844,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "DEPTH.agent.json",
+        "target": "DEPENDENCIES.agent.json",
         "kind": "relative",
-        "line": 30
+        "line": 29
       },
       {
         "block_id": "b000008",
@@ -837,9 +858,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "DOCUMENT_ASSET_CONTROL.agent.json",
+        "target": "DEPTH.agent.json",
         "kind": "relative",
-        "line": 31
+        "line": 30
       },
       {
         "block_id": "b000008",
@@ -851,9 +872,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "DOCUMENT_HISTORY.agent.json",
+        "target": "DOCUMENT_ASSET_CONTROL.agent.json",
         "kind": "relative",
-        "line": 32
+        "line": 31
       },
       {
         "block_id": "b000008",
@@ -865,9 +886,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "DOCUMENT_PREVIEWS.agent.json",
+        "target": "DOCUMENT_HISTORY.agent.json",
         "kind": "relative",
-        "line": 33
+        "line": 32
       },
       {
         "block_id": "b000008",
@@ -879,9 +900,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "DYNAMIC_FRAME_CONTENT.agent.json",
+        "target": "DOCUMENT_PREVIEWS.agent.json",
         "kind": "relative",
-        "line": 34
+        "line": 33
       },
       {
         "block_id": "b000008",
@@ -893,9 +914,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "DynamicLinking.agent.json",
+        "target": "DYNAMIC_FRAME_CONTENT.agent.json",
         "kind": "relative",
-        "line": 35
+        "line": 34
       },
       {
         "block_id": "b000008",
@@ -907,9 +928,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "FILE_PROVIDER.agent.json",
+        "target": "DynamicLinking.agent.json",
         "kind": "relative",
-        "line": 36
+        "line": 35
       },
       {
         "block_id": "b000008",
@@ -921,9 +942,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "FORMAT.agent.json",
+        "target": "FILE_PROVIDER.agent.json",
         "kind": "relative",
-        "line": 37
+        "line": 36
       },
       {
         "block_id": "b000008",
@@ -935,9 +956,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "FOUR_LAYER_TYPES.agent.json",
+        "target": "FORMAT.agent.json",
         "kind": "relative",
-        "line": 38
+        "line": 37
       },
       {
         "block_id": "b000008",
@@ -949,9 +970,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "FRAME_OVERLAY.agent.json",
+        "target": "FOUR_LAYER_TYPES.agent.json",
         "kind": "relative",
-        "line": 39
+        "line": 38
       },
       {
         "block_id": "b000008",
@@ -963,9 +984,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "GUI_FRAME_PRESENTATION.agent.json",
+        "target": "FRAME_OVERLAY.agent.json",
         "kind": "relative",
-        "line": 40
+        "line": 39
       },
       {
         "block_id": "b000008",
@@ -977,9 +998,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "IISC_UPGRADE_CLI.agent.json",
+        "target": "GUI_FRAME_PRESENTATION.agent.json",
         "kind": "relative",
-        "line": 41
+        "line": 40
       },
       {
         "block_id": "b000008",
@@ -991,9 +1012,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "IMAGE_CANVAS_OPERATIONS.agent.json",
+        "target": "IISC_UPGRADE_CLI.agent.json",
         "kind": "relative",
-        "line": 42
+        "line": 41
       },
       {
         "block_id": "b000008",
@@ -1005,9 +1026,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "IP_ADAPTER.agent.json",
+        "target": "IMAGE_CANVAS_OPERATIONS.agent.json",
         "kind": "relative",
-        "line": 43
+        "line": 42
       },
       {
         "block_id": "b000008",
@@ -1019,9 +1040,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "LAYERED_IMPORT_CLI.agent.json",
+        "target": "IP_ADAPTER.agent.json",
         "kind": "relative",
-        "line": 44
+        "line": 43
       },
       {
         "block_id": "b000008",
@@ -1033,9 +1054,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "LAYER_COMPOSITING.agent.json",
+        "target": "LAYERED_IMPORT_CLI.agent.json",
         "kind": "relative",
-        "line": 45
+        "line": 44
       },
       {
         "block_id": "b000008",
@@ -1047,9 +1068,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "LAYER_CONTENT_OPERATIONS.agent.json",
+        "target": "LAYER_COMPOSITING.agent.json",
         "kind": "relative",
-        "line": 46
+        "line": 45
       },
       {
         "block_id": "b000008",
@@ -1061,9 +1082,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "LAYER_EDIT_OPERATIONS.agent.json",
+        "target": "LAYER_CONTENT_OPERATIONS.agent.json",
         "kind": "relative",
-        "line": 47
+        "line": 46
       },
       {
         "block_id": "b000008",
@@ -1075,9 +1096,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "LAYER_FILE_EDITS.agent.json",
+        "target": "LAYER_EDIT_OPERATIONS.agent.json",
         "kind": "relative",
-        "line": 48
+        "line": 47
       },
       {
         "block_id": "b000008",
@@ -1089,9 +1110,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "LINE_ART.agent.json",
+        "target": "LAYER_FILE_EDITS.agent.json",
         "kind": "relative",
-        "line": 49
+        "line": 48
       },
       {
         "block_id": "b000008",
@@ -1103,9 +1124,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "MASK_REGIONS.agent.json",
+        "target": "LINE_ART.agent.json",
         "kind": "relative",
-        "line": 50
+        "line": 49
       },
       {
         "block_id": "b000008",
@@ -1117,9 +1138,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "MEDIA_IO.agent.json",
+        "target": "MASK_REGIONS.agent.json",
         "kind": "relative",
-        "line": 51
+        "line": 50
       },
       {
         "block_id": "b000008",
@@ -1131,9 +1152,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "MLSD.agent.json",
+        "target": "MEDIA_IO.agent.json",
         "kind": "relative",
-        "line": 52
+        "line": 51
       },
       {
         "block_id": "b000008",
@@ -1145,9 +1166,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "NATIVE.agent.json",
+        "target": "MLSD.agent.json",
         "kind": "relative",
-        "line": 53
+        "line": 52
       },
       {
         "block_id": "b000008",
@@ -1159,9 +1180,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "NORMAL_MAP.agent.json",
+        "target": "NATIVE.agent.json",
         "kind": "relative",
-        "line": 54
+        "line": 53
       },
       {
         "block_id": "b000008",
@@ -1173,9 +1194,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "OPENRASTER_IMPORT.agent.json",
+        "target": "NORMAL_MAP.agent.json",
         "kind": "relative",
-        "line": 55
+        "line": 54
       },
       {
         "block_id": "b000008",
@@ -1187,9 +1208,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "PERSISTENCE.agent.json",
+        "target": "OPENRASTER_IMPORT.agent.json",
         "kind": "relative",
-        "line": 56
+        "line": 55
       },
       {
         "block_id": "b000008",
@@ -1201,9 +1222,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "PHOTOSHOP_LAYER_COMPARISON.agent.json",
+        "target": "PERSISTENCE.agent.json",
         "kind": "relative",
-        "line": 57
+        "line": 56
       },
       {
         "block_id": "b000008",
@@ -1215,9 +1236,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "PIXEL_PREVIEW.agent.json",
+        "target": "PHOTOSHOP_LAYER_COMPARISON.agent.json",
         "kind": "relative",
-        "line": 58
+        "line": 57
       },
       {
         "block_id": "b000008",
@@ -1229,9 +1250,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "POSE.agent.json",
+        "target": "PIXEL_PREVIEW.agent.json",
         "kind": "relative",
-        "line": 59
+        "line": 58
       },
       {
         "block_id": "b000008",
@@ -1243,9 +1264,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "PSD_EXPORT.agent.json",
+        "target": "POSE.agent.json",
         "kind": "relative",
-        "line": 60
+        "line": 59
       },
       {
         "block_id": "b000008",
@@ -1257,9 +1278,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "PSD_EXPORT_CLI.agent.json",
+        "target": "PSD_EXPORT.agent.json",
         "kind": "relative",
-        "line": 61
+        "line": 60
       },
       {
         "block_id": "b000008",
@@ -1271,9 +1292,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "PSD_IMPORT.agent.json",
+        "target": "PSD_EXPORT_CLI.agent.json",
         "kind": "relative",
-        "line": 62
+        "line": 61
       },
       {
         "block_id": "b000008",
@@ -1285,9 +1306,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "PUBLICATION_METADATA.agent.json",
+        "target": "PSD_IMPORT.agent.json",
         "kind": "relative",
-        "line": 63
+        "line": 62
       },
       {
         "block_id": "b000008",
@@ -1299,9 +1320,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "QT_MIGRATION.agent.json",
+        "target": "PUBLICATION_METADATA.agent.json",
         "kind": "relative",
-        "line": 64
+        "line": 63
       },
       {
         "block_id": "b000008",
@@ -1313,9 +1334,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "RASTER_SAMPLING.agent.json",
+        "target": "QT_MIGRATION.agent.json",
         "kind": "relative",
-        "line": 65
+        "line": 64
       },
       {
         "block_id": "b000008",
@@ -1327,9 +1348,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "REFERENCE.agent.json",
+        "target": "RASTER_SAMPLING.agent.json",
         "kind": "relative",
-        "line": 66
+        "line": 65
       },
       {
         "block_id": "b000008",
@@ -1341,9 +1362,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "SEMANTIC_SEGMENT.agent.json",
+        "target": "REFERENCE.agent.json",
         "kind": "relative",
-        "line": 67
+        "line": 66
       },
       {
         "block_id": "b000008",
@@ -1355,9 +1376,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "SELECTION_LAYER_RELATIONSHIPS.agent.json",
+        "target": "SEMANTIC_SEGMENT.agent.json",
         "kind": "relative",
-        "line": 68
+        "line": 67
       },
       {
         "block_id": "b000008",
@@ -1369,9 +1390,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "SEQUENCE_OPERATIONS.agent.json",
+        "target": "SELECTION_LAYER_RELATIONSHIPS.agent.json",
         "kind": "relative",
-        "line": 69
+        "line": 68
       },
       {
         "block_id": "b000008",
@@ -1383,9 +1404,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "SHUFFLE.agent.json",
+        "target": "SEQUENCE_OPERATIONS.agent.json",
         "kind": "relative",
-        "line": 70
+        "line": 69
       },
       {
         "block_id": "b000008",
@@ -1397,9 +1418,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "TILE.agent.json",
+        "target": "SHUFFLE.agent.json",
         "kind": "relative",
-        "line": 71
+        "line": 70
       },
       {
         "block_id": "b000008",
@@ -1411,9 +1432,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "TIMELINE_INTERCHANGE.agent.json",
+        "target": "TILE.agent.json",
         "kind": "relative",
-        "line": 72
+        "line": 71
       },
       {
         "block_id": "b000008",
@@ -1425,9 +1446,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "TIMELINE_INTERCHANGE_CLI.agent.json",
+        "target": "TIMELINE_INTERCHANGE.agent.json",
         "kind": "relative",
-        "line": 73
+        "line": 72
       },
       {
         "block_id": "b000008",
@@ -1439,9 +1460,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "TIMELINE_XML.agent.json",
+        "target": "TIMELINE_INTERCHANGE_CLI.agent.json",
         "kind": "relative",
-        "line": 74
+        "line": 73
       },
       {
         "block_id": "b000008",
@@ -1453,9 +1474,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "VIDEO_FRAME_DECODER.agent.json",
+        "target": "TIMELINE_XML.agent.json",
         "kind": "relative",
-        "line": 75
+        "line": 74
       },
       {
         "block_id": "b000008",
@@ -1467,9 +1488,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "VIDEO_FRAME_ENCODER.agent.json",
+        "target": "VIDEO_FRAME_DECODER.agent.json",
         "kind": "relative",
-        "line": 76
+        "line": 75
       },
       {
         "block_id": "b000008",
@@ -1481,9 +1502,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "WORKING_FILE_TILES.agent.json",
+        "target": "VIDEO_FRAME_ENCODER.agent.json",
         "kind": "relative",
-        "line": 77
+        "line": 76
       },
       {
         "block_id": "b000008",
@@ -1495,9 +1516,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "WindowsBuildAndRun.agent.json",
+        "target": "WORKING_FILE_TILES.agent.json",
         "kind": "relative",
-        "line": 78
+        "line": 77
       },
       {
         "block_id": "b000008",
@@ -1509,9 +1530,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "WindowsDocumentCommit.agent.json",
+        "target": "WindowsBuildAndRun.agent.json",
         "kind": "relative",
-        "line": 79
+        "line": 78
       },
       {
         "block_id": "b000008",
@@ -1523,9 +1544,9 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "XML_SVG_IMPORT.agent.json",
+        "target": "WindowsDocumentCommit.agent.json",
         "kind": "relative",
-        "line": 80
+        "line": 79
       },
       {
         "block_id": "b000008",
@@ -1537,14 +1558,21 @@
       {
         "block_id": "b000008",
         "label": "JSON",
-        "target": "documentation-structure.agent.json",
+        "target": "XML_SVG_IMPORT.agent.json",
         "kind": "relative",
-        "line": 81
+        "line": 80
       },
       {
         "block_id": "b000008",
         "label": "`docs/documentation-structure.md`",
         "target": "documentation-structure.md",
+        "kind": "relative",
+        "line": 81
+      },
+      {
+        "block_id": "b000008",
+        "label": "JSON",
+        "target": "documentation-structure.agent.json",
         "kind": "relative",
         "line": 81
       },
@@ -1603,6 +1631,34 @@
         "target": "NATIVE_QOI.agent.json",
         "kind": "relative",
         "line": 90
+      },
+      {
+        "block_id": "b000015",
+        "label": "계약",
+        "target": "LayerGroupMasks.md",
+        "kind": "relative",
+        "line": 92
+      },
+      {
+        "block_id": "b000015",
+        "label": "에이전트 JSON",
+        "target": "LayerGroupMasks.agent.json",
+        "kind": "relative",
+        "line": 92
+      },
+      {
+        "block_id": "b000017",
+        "label": "원본 비디오 프레임 편집",
+        "target": "VIDEO_SOURCE_FRAME_EDITS.md",
+        "kind": "relative",
+        "line": 94
+      },
+      {
+        "block_id": "b000017",
+        "label": "에이전트 계약",
+        "target": "VIDEO_SOURCE_FRAME_EDITS.agent.json",
+        "kind": "relative",
+        "line": 94
       }
     ],
     "tables": []

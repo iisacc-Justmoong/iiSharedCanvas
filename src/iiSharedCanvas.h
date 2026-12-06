@@ -4,6 +4,7 @@
 #else
 
 #include "Document/CanvasSampling.h"
+#include "Document/VideoSourceFramePlan.h"
 
 #include "Audio/AudioCodec.h"
 

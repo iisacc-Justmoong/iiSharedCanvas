@@ -245,6 +245,7 @@ struct LimitTotals {
     std::uint64_t audioSamples = 0;
     std::uint64_t audioClips = 0;
     std::uint64_t videoFrames = 0;
+    std::uint64_t videoFrameMappings = 0;
     std::uint64_t motionKeyframes = 0;
     std::uint64_t layerFilters = 0;
     std::uint64_t fillGradientStops = 0;
@@ -427,9 +428,14 @@ IiscError checkDocumentLimits(const Document &document,
             !addWithin(totals.selectionDenseBytes,channel.mask->dense_bytes(),limits.maximumSelectionDenseBytes))
             return makeError(IiscErrorCode::LimitExceeded, 0, "selection mask exceeds the configured limit");
     }
-    for (const auto &group : relations.groups.groups())
-        for (const auto *value : {&group.id,&group.name,&group.parentId})
+    for (const auto &group : relations.groups.groups()) {
+        for (const auto *value : {&group.id,&group.name,&group.parentId,&group.emptyAboveLayerId})
             if (auto error=track(*value); error.code!=IiscErrorCode::None) return error;
+        if (group.mask && (!group.mask->coverage ||
+            !addWithin(totals.selectionTiles,group.mask->coverage->tile_count(),limits.maximumSelectionTiles) ||
+            !addWithin(totals.selectionDenseBytes,group.mask->coverage->dense_bytes(),limits.maximumSelectionDenseBytes)))
+            return makeError(IiscErrorCode::LimitExceeded, 0, "group mask exceeds the configured limit");
+    }
     for (const auto &membership : relations.groups.memberships())
         for (const auto *value : {&membership.layerId,&membership.groupId})
             if (auto error=track(*value); error.code!=IiscErrorCode::None) return error;
@@ -790,6 +796,11 @@ IiscError checkDocumentLimits(const Document &document,
         if (properties.motion.size() > std::numeric_limits<std::uint32_t>::max()
             || !addWithin(totals.motionKeyframes, properties.motion.size(), limits.maximumTotalMotionKeyframes)) {
             return makeError(IiscErrorCode::LimitExceeded, 0, "motion key count exceeds the configured limit");
+        }
+        if (const auto *video=std::get_if<VideoLayer>(&layer);
+            video && (video->playback.frameMap.size()>std::numeric_limits<std::uint32_t>::max() ||
+                !addWithin(totals.videoFrameMappings,video->playback.frameMap.size(),limits.maximumTotalVideoFrameMappings))) {
+            return makeError(IiscErrorCode::LimitExceeded,0,"video frame mapping exceeds the configured limit");
         }
         for (const std::string *value : {&properties.id, &properties.name}) {
             if (IiscError error = trackString(*value, limits, totals);
@@ -1433,25 +1444,39 @@ void writeDocumentHeader(ByteWriter &writer, const Document &document, bool work
 
 // Version 1.24 stores sparse selection masks and relationship values in a
 // single independently replaceable record, after publication metadata.
-void writeSelectionLayerRelations(ByteWriter &writer, const SelectionLayerRelations &value)
+void writeTiledMask(ByteWriter &writer, const TiledMask &value)
+{
+    const auto mask=value.snapshot();
+    writer.writeI32(mask.domain.origin.x); writer.writeI32(mask.domain.origin.y);
+    writer.writeI32(mask.domain.extent.width); writer.writeI32(mask.domain.extent.height);
+    writer.writeU8(mask.background); writer.writeU32(static_cast<std::uint32_t>(mask.tiles.size()));
+    for (const auto &tile : mask.tiles) {
+        writer.writeI32(tile.column); writer.writeI32(tile.row);
+        writer.writeU8(tile.dense.empty() ? 0 : 1); writer.writeU8(tile.uniform);
+        if (!tile.dense.empty()) writer.writeBytes(tile.dense);
+    }
+}
+
+void writeSelectionLayerRelations(ByteWriter &writer, const SelectionLayerRelations &value, FormatVersion version)
 {
     writer.writeU32(static_cast<std::uint32_t>(value.selections.channels().size()));
     for (const auto &channel : value.selections.channels()) {
         writer.writeString(channel.id); writer.writeString(channel.name);
-        const auto mask=channel.mask->snapshot();
-        writer.writeI32(mask.domain.origin.x); writer.writeI32(mask.domain.origin.y);
-        writer.writeI32(mask.domain.extent.width); writer.writeI32(mask.domain.extent.height);
-        writer.writeU8(mask.background); writer.writeU32(static_cast<std::uint32_t>(mask.tiles.size()));
-        for (const auto &tile : mask.tiles) {
-            writer.writeI32(tile.column); writer.writeI32(tile.row);
-            writer.writeU8(tile.dense.empty() ? 0 : 1); writer.writeU8(tile.uniform);
-            if (!tile.dense.empty()) writer.writeBytes(tile.dense);
-        }
+        writeTiledMask(writer, *channel.mask);
     }
     writer.writeU32(static_cast<std::uint32_t>(value.groups.groups().size()));
     for (const auto &group : value.groups.groups()) {
         writer.writeString(group.id); writer.writeString(group.name); writer.writeString(group.parentId);
         writer.writeU8(static_cast<std::uint8_t>(group.mode)); writer.writeU8(group.visible ? 1 : 0);
+        if (version.minor >= 30) {
+            writer.writeU8(group.mask ? 1 : 0);
+            if (group.mask) {
+                writer.writeU8(group.mask->enabled ? 1 : 0); writer.writeU8(group.mask->inverted ? 1 : 0);
+                writer.writeDouble(group.mask->density);
+                writeTiledMask(writer, *group.mask->coverage);
+            }
+            writer.writeString(group.emptyAboveLayerId);
+        }
     }
     writer.writeU32(static_cast<std::uint32_t>(value.groups.memberships().size()));
     for (const auto &item : value.groups.memberships()) { writer.writeString(item.layerId); writer.writeString(item.groupId); }
@@ -1704,6 +1729,10 @@ void writePayload(ByteWriter &writer, const Document &document,
                 writer.writeU32(video->playback.sourceInFrame);
                 writeOptionalU32(writer, video->playback.sourceOutFrame);
                 writer.writeU8(static_cast<std::uint8_t>(video->playback.endBehavior));
+                if (document.formatVersion.minor>=31) {
+                    writer.writeU32(static_cast<std::uint32_t>(video->playback.frameMap.size()));
+                    for (const auto &entry : video->playback.frameMap) writeOptionalU32(writer,entry);
+                }
             }
         }
         record(detail::RecordKind::Layer, properties.id, static_cast<std::uint32_t>(layerIndex));
@@ -1808,7 +1837,7 @@ void writePayload(ByteWriter &writer, const Document &document,
         record(detail::RecordKind::PublicationMetadata);
     }
     if (document.formatVersion.minor >= 24) {
-        writeSelectionLayerRelations(writer, document.relations);
+        writeSelectionLayerRelations(writer, document.relations, document.formatVersion);
         record(detail::RecordKind::SelectionLayerRelations);
     }
     if (document.formatVersion.minor >= 28) {
@@ -1926,7 +1955,7 @@ public:
         if (version.minor >= 22 && readBoolean()) {
             document.publicationMetadata = readPublication();
         }
-        if (version.minor >= 24) document.relations = readSelectionLayerRelations();
+        if (version.minor >= 24) document.relations = readSelectionLayerRelations(version);
         if (version.minor >= 28) {
             document.sequenceProject = readOptionalSequenceProject();
             const auto count = limitedCount(m_limits.maximumTimelineMediaAssets, "sequence media");
@@ -2098,40 +2127,56 @@ public:
 
     // Decode bounded sparse masks and reject duplicates, dangling group parents,
     // cycles and malformed tiles before publishing a document.
-    iiSharedCanvas::SelectionLayerRelations readSelectionLayerRelations()
+    // Restore one bounded sparse document-coordinate mask. Selection channels
+    // and groups share the same aggregate tile and dense-byte limits.
+    std::shared_ptr<const TiledMask> readRelationMask()
+    {
+        TiledMaskData mask;
+        mask.domain.origin={m_reader.readI32(),m_reader.readI32()};
+        mask.domain.extent={m_reader.readI32(),m_reader.readI32()};
+        mask.background=m_reader.readU8();
+        const auto tiles=limitedCount(static_cast<std::uint32_t>(std::min<std::uint64_t>(m_limits.maximumSelectionTiles,UINT32_MAX)),"selection tile");
+        addTotal(m_totals.selectionTiles,tiles,m_limits.maximumSelectionTiles,"selection tile");
+        requireCollectionBytes(tiles,10); mask.tiles.reserve(tiles);
+        for (std::uint32_t t=0;t<tiles;++t) {
+            TiledMaskTileData tile; tile.column=m_reader.readI32(); tile.row=m_reader.readI32();
+            const bool dense=readBoolean(); tile.uniform=m_reader.readU8();
+            if (dense) {
+                addTotal(m_totals.selectionDenseBytes,4096,m_limits.maximumSelectionDenseBytes,"selection dense bytes");
+                const auto bytes=m_reader.readBytes(4096); tile.dense.assign(bytes.begin(),bytes.end());
+            }
+            mask.tiles.push_back(std::move(tile));
+        }
+        auto restored=TiledMask::fromSnapshot(mask,{static_cast<std::size_t>(m_limits.maximumSelectionTiles),
+                                                   static_cast<std::size_t>(m_limits.maximumSelectionDenseBytes)});
+        if (!restored.ok()) m_reader.fail(IiscErrorCode::InvalidData,"invalid relationship mask");
+        return std::make_shared<const TiledMask>(std::move(restored.mask));
+    }
+
+    iiSharedCanvas::SelectionLayerRelations readSelectionLayerRelations(FormatVersion version)
     {
         iiSharedCanvas::SelectionLayerRelations value;
         const auto channels=limitedCount(m_limits.maximumSelectionChannels,"selection channel");
         requireCollectionBytes(channels,29);
         for (std::uint32_t i=0;i<channels;++i) {
             auto id=readString(); auto name=readString();
-            TiledMaskData mask;
-            mask.domain.origin={m_reader.readI32(),m_reader.readI32()};
-            mask.domain.extent={m_reader.readI32(),m_reader.readI32()};
-            mask.background=m_reader.readU8();
-            const auto tiles=limitedCount(static_cast<std::uint32_t>(std::min<std::uint64_t>(m_limits.maximumSelectionTiles,UINT32_MAX)),"selection tile");
-            addTotal(m_totals.selectionTiles,tiles,m_limits.maximumSelectionTiles,"selection tile");
-            requireCollectionBytes(tiles,10); mask.tiles.reserve(tiles);
-            for (std::uint32_t t=0;t<tiles;++t) {
-                TiledMaskTileData tile; tile.column=m_reader.readI32(); tile.row=m_reader.readI32();
-                const bool dense=readBoolean(); tile.uniform=m_reader.readU8();
-                if (dense) {
-                    addTotal(m_totals.selectionDenseBytes,4096,m_limits.maximumSelectionDenseBytes,"selection dense bytes");
-                    const auto bytes=m_reader.readBytes(4096); tile.dense.assign(bytes.begin(),bytes.end());
-                }
-                mask.tiles.push_back(std::move(tile));
-            }
-            auto restored=TiledMask::fromSnapshot(mask,{static_cast<std::size_t>(m_limits.maximumSelectionTiles),
-                                                       static_cast<std::size_t>(m_limits.maximumSelectionDenseBytes)});
-            if (!restored.ok() || !value.selections.insert({std::move(id),std::move(name),std::make_shared<TiledMask>(std::move(restored.mask))}))
+            auto mask=readRelationMask();
+            if (!value.selections.insert({std::move(id),std::move(name),std::move(mask)}))
                 m_reader.fail(IiscErrorCode::InvalidData,"invalid or duplicate selection channel");
         }
         const auto groups=limitedCount(m_limits.maximumLayerGroups,"layer group"); requireCollectionBytes(groups,14);
         std::vector<std::pair<std::string,std::string>> parents; parents.reserve(groups);
+        std::vector<std::pair<std::string,std::string>> anchors; anchors.reserve(groups);
         for (std::uint32_t i=0;i<groups;++i) {
             LayerGroup group; group.id=readString(); group.name=readString();
             auto parent=readString(); const auto mode=m_reader.readU8(); group.visible=readBoolean();
             if (mode>1) m_reader.fail(IiscErrorCode::InvalidData,"invalid group mode");
+            if (version.minor >= 30 && readBoolean()) {
+                const bool enabled=readBoolean(), inverted=readBoolean();
+                const auto density=m_reader.readDouble();
+                group.mask=LayerGroupMask{readRelationMask(),enabled,inverted,density};
+            }
+            if (version.minor >= 30) anchors.emplace_back(group.id,readString());
             group.mode=static_cast<LayerGroupMode>(mode); parents.emplace_back(group.id,std::move(parent));
             if (!value.groups.insert(std::move(group))) m_reader.fail(IiscErrorCode::InvalidData,"invalid or duplicate group");
         }
@@ -2144,6 +2189,11 @@ public:
             if (group.empty() || !assigned.insert(layer).second || !value.groups.assign(std::move(layer),std::move(group)))
                 m_reader.fail(IiscErrorCode::InvalidData,"invalid or duplicate group membership");
         }
+        // Restore anchors only after parents and memberships; tree edits clear
+        // references whose sibling moves, and decoded order is not an edit.
+        for (auto &[id,anchor] : anchors)
+            if (!value.groups.setEmptyGroupAnchor(id,std::move(anchor)))
+                m_reader.fail(IiscErrorCode::InvalidData,"invalid group anchor");
         const auto links=limitedCount(m_limits.maximumLayerLinks,"layer link"); requireCollectionBytes(links,8);
         for (std::uint32_t i=0;i<links;++i) {
             auto first=readString(); auto second=readString();
@@ -3253,6 +3303,14 @@ private:
                     m_reader.fail(IiscErrorCode::InvalidData, "unknown video end behavior tag");
                 }
                 playback.endBehavior = static_cast<VideoEndBehavior>(behavior);
+                if (version.minor>=31) {
+                    const auto mappedCount=m_reader.readU32();
+                    addTotal(m_totals.videoFrameMappings,mappedCount,m_limits.maximumTotalVideoFrameMappings,"video frame mapping");
+                    requireCollectionBytes(mappedCount,1);
+                    playback.frameMap.reserve(mappedCount);
+                    for (std::uint32_t index=0;index<mappedCount;++index)
+                        playback.frameMap.push_back(readOptionalU32());
+                }
                 return finish(VideoLayer{std::move(properties), std::move(source), playback});
             }
         }

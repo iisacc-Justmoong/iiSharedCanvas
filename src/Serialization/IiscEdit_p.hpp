@@ -607,7 +607,7 @@ IiscError applyIiscEdit(Document &document, std::span<const std::uint8_t> bytes,
         optional(PublicationMetadata, document.publicationMetadata, [&](auto &d) { return d.readOptionalPublication(after); });
         if (after.minor < 22 && before.minor >= 22)
             transaction.replace(document.publicationMetadata, std::optional<iiSharedCanvas::PublicationMetadata>{});
-        optional(detail::RecordKind::SelectionLayerRelations, document.relations, [](auto &d) { return d.readSelectionLayerRelations(); });
+        optional(detail::RecordKind::SelectionLayerRelations, document.relations, [&](auto &d) { return d.readSelectionLayerRelations(after); });
         if (after.minor < 24 && before.minor >= 24)
             transaction.replace(document.relations, iiSharedCanvas::SelectionLayerRelations{});
         optional(SequenceProject, document.sequenceProject, [](auto &d) { return d.readOptionalSequenceProject(); });

@@ -52,7 +52,7 @@ encoder contract](docs/VIDEO_FRAME_ENCODER.md) for its limits.
 The [Qt migration status](docs/QT_MIGRATION.md) records the remaining feature
 and SDK-independence work; the legacy Qt API remains the default for now.
 
-Current source package: **0.40.2**. Native `DocumentHistory` provides a
+Current source package: **0.41.0**. Native `DocumentHistory` provides a
 staged final-pixel preview: borrowed tiles and optional infinite-canvas growth
 remain separate from the owner until one synchronous commit. Cancel leaves the
 document revision unchanged. Synchronous frame, layer, tile, region and
@@ -743,10 +743,10 @@ are header-inline. Windows shared-library consumers therefore do not depend on
 an unexported member symbol when inspecting a result returned by an exported
 operation.
 
-The current C++ package version is 0.40.2 with SOVERSION 0.40. The legacy CMake
+The current C++ package version is 0.41.0 with SOVERSION 0.41. The legacy CMake
 package matches exact versions; Native accepts compatible patches within the
-same minor version. Consumers must rebuild against 0.34 or later to use the new editor
-layouts. The canonical snapshot model is version 1.29;
+same minor version. Consumers must rebuild against 0.41 to use the current editor
+layouts. The canonical snapshot model is version 1.31;
 1.0 through 1.5 compatibility is tested with fixed legacy goldens. Working-file
 schema 2 has its own SQLite header and application id and can read schema 1.
 
@@ -1124,7 +1124,7 @@ Native layer composition in 0.30.0 adds a persistent `LayerAppearance`, 27 blend
 
 The Qt-free Native package stores editable bitmap pixels in independently checked tiles (private working storage v2), using canonical IISC 1.29 and reading earlier snapshots and v1 working files. `DocumentFile::readStorageInfo`, `storageVersion`, and `upgradeStorage` expose inspection and explicit migration. The installed `iisc-working inspect|verify|upgrade-storage PATH` CLI emits JSON and supports a source-preserving `--dry-run`. See [the storage contract](docs/WORKING_FILE_TILES.md) for integrity, limits, compatibility, and the remaining full-draft cost of general edits.
 
-Owned linked canvases, detached document information, last-edit toggles, and raster changes that reapply settings from original pixels are described in [document asset control](docs/DOCUMENT_ASSET_CONTROL.md). A linked asset contains an independent document copy; moving the parent file does not depend on an external path. The 0.40 ABI requires consumers to rebuild.
+Owned linked canvases, detached document information, last-edit toggles, and raster changes that reapply settings from original pixels are described in [document asset control](docs/DOCUMENT_ASSET_CONTROL.md). A linked asset contains an independent document copy; moving the parent file does not depend on an external path. The 0.41 ABI requires consumers to rebuild.
 
 Image and canvas operations include reversible crop and resize, document cloning,
 alpha and content bounds, rational pixel aspect, and document transform plans.
@@ -1174,3 +1174,5 @@ the removal of the legacy Qt API or replace all of its features.
 
 The native extended bitmap path also reads and writes QOI without an external
 process; see the [QOI contract](docs/NATIVE_QOI.md).
+
+Source-video frame plans preserve the shared decoded `VideoAsset`, expose bounded C++ and Python APIs, and publish insertion, duplication or deletion as one undoable transaction. See [source-video frame edits](docs/VIDEO_SOURCE_FRAME_EDITS.md); per-frame pixel painting is still pending.

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -39,11 +40,25 @@ private:
 };
 
 enum class LayerGroupMode : std::uint8_t { PassThrough, Isolated };
+// A detached, immutable document-coordinate mask. Coverage outside its
+// domain is zero before inversion; density blends coverage toward one.
+// The owner controls mutation and publication of the containing group tree.
+struct IISHAREDCANVAS_EXPORT LayerGroupMask {
+    std::shared_ptr<const TiledMask> coverage;
+    bool enabled = true, inverted = false;
+    double density = 1;
+    // Compare mask values rather than wrapper ownership or tile layout.
+    [[nodiscard]] bool operator==(const LayerGroupMask &) const;
+};
 // Groups are structural values, not artwork-layer alternatives.
 struct LayerGroup {
     std::string id, name, parentId;
     LayerGroupMode mode = LayerGroupMode::PassThrough;
     bool visible = true;
+    std::optional<LayerGroupMask> mask;
+    // Optional same-parent layer immediately below this otherwise empty group.
+    // Children take precedence once the group contains any drawable layers.
+    std::string emptyAboveLayerId;
     bool operator==(const LayerGroup &) const = default;
 };
 struct LayerGroupMembership {
@@ -66,6 +81,14 @@ public:
     bool setMode(std::string_view id, LayerGroupMode mode);
     // Set visibility inherited by all descendants during composition.
     bool setVisible(std::string_view id, bool visible);
+    // Replace or remove a group's independently owned immutable mask. A
+    // missing group, invalid coverage or non-finite density leaves it intact.
+    // Callers serialize access and control the document history transaction.
+    bool setMask(std::string_view id, std::optional<LayerGroupMask> mask);
+    // Set or clear the stable presentation anchor for an empty group. The
+    // containing document validates the referenced layer and its parent on
+    // publication; this tree does not own or access document layer data.
+    bool setEmptyGroupAnchor(std::string_view id, std::string layerId);
     // An empty group ID removes membership; document existence is checked on commit.
     bool assign(std::string layerId, std::string groupId);
     // Borrow group metadata until the tree is next mutated.
@@ -85,6 +108,9 @@ public:
 private:
     std::vector<LayerGroup> groups_;
     std::vector<LayerGroupMembership> memberships_;
+    // Fast-path ordinary unanchored documents without scanning every group
+    // for each membership change. This derived count does not affect value equality.
+    std::size_t anchorCount_ = 0;
     // The copy-on-write index permits allocation-free moves and rollback even
     // on standard-library implementations whose map move may allocate.
     using GroupIndex=std::map<std::string,std::size_t,std::less<>>;

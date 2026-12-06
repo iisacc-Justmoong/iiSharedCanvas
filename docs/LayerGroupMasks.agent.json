@@ -1,0 +1,147 @@
+{
+  "format": "iisacc.agent-document",
+  "schema_version": 1,
+  "document_id": "urn:iisacc:document:d252991be0afab36ba535cc499b236413a134ceefcf84969b42a74d064c4c776",
+  "project": {
+    "id": "urn:iisacc:project:SDK%2FiiSharedCanvas",
+    "name": "iiSharedCanvas",
+    "root": "SDK/iiSharedCanvas",
+    "kind": "sdk"
+  },
+  "source": {
+    "path": "docs/LayerGroupMasks.md",
+    "sha256": "87da24a3ed84912104c76f382fa3e26d6e4dcc264f708481cb0959557bde9af4",
+    "bytes": 3039,
+    "line_count": 17,
+    "encoding": "utf-8",
+    "language": "ko"
+  },
+  "document": {
+    "title": "레이어 그룹 마스크 계약",
+    "role": "guide",
+    "authority": "markdown_source"
+  },
+  "blocks": [
+    {
+      "id": "b000001",
+      "kind": "heading",
+      "start_line": 1,
+      "end_line": 1,
+      "raw": "# 레이어 그룹 마스크 계약\n",
+      "level": 1,
+      "title": "레이어 그룹 마스크 계약"
+    },
+    {
+      "id": "b000002",
+      "kind": "blank",
+      "start_line": 2,
+      "end_line": 2,
+      "raw": "\n"
+    },
+    {
+      "id": "b000003",
+      "kind": "paragraph",
+      "start_line": 3,
+      "end_line": 3,
+      "raw": "상태: iiSharedCanvas C++·Python API에 구현했다. 캔버스 그룹은 독립적인 문서 좌표 마스크를 선택적으로 소유할 수 있다. 마스크는 불변 타일 범위와 바깥쪽 범위, 활성 상태, 반전 및 밀도를 명시한다. 편집자는 분리된 그룹 관계 값을 검증한 다음 한 번의 문서 이력으로 게시한다. 기존 그룹과 마스크 없는 문서의 합성은 바뀌지 않는다.\n"
+    },
+    {
+      "id": "b000004",
+      "kind": "blank",
+      "start_line": 4,
+      "end_line": 4,
+      "raw": "\n"
+    },
+    {
+      "id": "b000005",
+      "kind": "paragraph",
+      "start_line": 5,
+      "end_line": 5,
+      "raw": "그룹 마스크는 그룹 내부의 불투명도, 래스터 및 조정 레이어를 합성한 결과에 적용한다. 통과 그룹은 배경을 보존한 채 그룹이 만든 변화에 마스크를 적용하며, 분리 그룹은 투명한 중간 결과에 적용한 후 배경과 합성한다. 중첩 그룹마다 독립 마스크를 순서대로 적용한다. 타일 경계, 문서 원점, 부분 투명도, 축소와 확대에서도 같은 문서 좌표를 사용한다.\n"
+    },
+    {
+      "id": "b000006",
+      "kind": "blank",
+      "start_line": 6,
+      "end_line": 6,
+      "raw": "\n"
+    },
+    {
+      "id": "b000007",
+      "kind": "paragraph",
+      "start_line": 7,
+      "end_line": 7,
+      "raw": "마스크의 범위와 저장량을 검사하며 잘못된 값이나 자원 한도 초과는 원본과 이력을 수정하지 않고 반환한다. 그룹 관계의 복사본은 불변 마스크를 공유할 수 있다. 동시 접근과 문서 편집 순서는 소유자가 관리한다. C++와 Python은 그룹 마스크를 지정하고 읽는 명시적 인터페이스를 제공한다.\n"
+    },
+    {
+      "id": "b000008",
+      "kind": "blank",
+      "start_line": 8,
+      "end_line": 8,
+      "raw": "\n"
+    },
+    {
+      "id": "b000009",
+      "kind": "paragraph",
+      "start_line": 9,
+      "end_line": 9,
+      "raw": "현재 형식은 그룹 마스크를 손실 없이 저장하고 다시 연다. 이전 버전 문서는 마스크가 없는 그룹으로 읽는다. 마스크를 보존할 수 없는 이전 버전 출력은 무시하거나 평탄화하지 않고 명시적으로 거절한다. 알 수 없는 형식 및 손상된 타일 데이터는 안전하게 거절한다.\n"
+    },
+    {
+      "id": "b000010",
+      "kind": "blank",
+      "start_line": 10,
+      "end_line": 10,
+      "raw": "\n"
+    },
+    {
+      "id": "b000011",
+      "kind": "paragraph",
+      "start_line": 11,
+      "end_line": 11,
+      "raw": "자동 검사는 관계 유효성, 예산과 실패 원자성, 원점과 타일 경계, 통과·분리·중첩 합성, 알파와 조정 레이어, 이전 형식 호환, 파일 왕복, Undo·Redo 및 Python 접근을 확인한다. 소비 애플리케이션은 실제 객체별 마스크를 각 그룹에 지정하며 객체 인식이나 화면 조작을 이 SDK에 의존시키지 않는다.\n"
+    },
+    {
+      "id": "b000012",
+      "kind": "blank",
+      "start_line": 12,
+      "end_line": 12,
+      "raw": "\n"
+    },
+    {
+      "id": "b000013",
+      "kind": "paragraph",
+      "start_line": 13,
+      "end_line": 13,
+      "raw": "빈 마스크 그룹도 같은 부모의 기준 레이어 바로 위에 표시될 수 있어야 한다. 기준은 안정적인 레이어 ID이며 문서 관계에서 검증한다. 기준이 삭제되거나 다른 부모로 이동하면 잘못된 참조를 남기지 않는다. 그룹에 실제 자식이 생기면 자식의 문서 순서가 표시와 합성 순서를 결정한다.\n"
+    },
+    {
+      "id": "b000014",
+      "kind": "blank",
+      "start_line": 14,
+      "end_line": 14,
+      "raw": "\n"
+    },
+    {
+      "id": "b000015",
+      "kind": "paragraph",
+      "start_line": 15,
+      "end_line": 15,
+      "raw": "시퀀스 편집과 이력 재생은 최소 형식 1.29를 사용하며, 그룹 마스크가 포함된 1.30 이상 문서는 기존 형식을 유지한다. 두 기능을 함께 저장·불러오기 및 실행 취소·다시 실행할 때 데이터가 보존되어야 한다.\n"
+    },
+    {
+      "id": "b000016",
+      "kind": "blank",
+      "start_line": 16,
+      "end_line": 16,
+      "raw": "\n"
+    },
+    {
+      "id": "b000017",
+      "kind": "paragraph",
+      "start_line": 17,
+      "end_line": 17,
+      "raw": "검증: macOS arm64의 iiSDKBuilder 전체 빌드와 147개 헤드리스 자동 검사, 설치 스테이징 소비자 1개 검사가 통과했다. Windows x64와 Linux x86-64는 라이브러리와 관련 검사 실행 파일을 교차 빌드했으며 대상에서 실행하지 않았다.\n"
+    }
+  ]
+}

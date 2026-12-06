@@ -37,7 +37,7 @@
 namespace iiSharedCanvas {
 
 inline constexpr std::uint16_t CurrentFormatMajor = 1;
-inline constexpr std::uint16_t CurrentFormatMinor = 29;
+inline constexpr std::uint16_t CurrentFormatMinor = 31;
 
 using FrameIndex = std::uint32_t;
 
@@ -439,6 +439,10 @@ struct VideoPlayback {
     FrameIndex sourceInFrame = 0;
     std::optional<FrameIndex> sourceOutFrame; // Exclusive; absent means the asset end.
     VideoEndBehavior endBehavior = VideoEndBehavior::Transparent;
+    // Empty preserves rational source-rate sampling. Otherwise each entry is
+    // an owned source-frame index or a transparent frame, beginning at the
+    // layer's exposure start; the referenced VideoAsset remains unchanged.
+    std::vector<std::optional<FrameIndex>> frameMap;
     friend bool operator==(const VideoPlayback &, const VideoPlayback &) = default;
 };
 

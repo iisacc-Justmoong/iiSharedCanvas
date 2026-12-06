@@ -10,8 +10,8 @@
   },
   "source": {
     "path": "docs/SEQUENCE_OPERATIONS.md",
-    "sha256": "3f193aee2077aaca06e6c84f92cc011d28788784de931a6f4698f74135c4e134",
-    "bytes": 11899,
+    "sha256": "1b9e0b0c8028214dbcc1b4da4c236e1aabe4711d2caea848d88fbdfd44ee2227",
+    "bytes": 11932,
     "line_count": 48,
     "encoding": "utf-8",
     "language": "ko"
@@ -87,7 +87,7 @@
       "kind": "paragraph",
       "start_line": 9,
       "end_line": 9,
-      "raw": "정규 `.iisc` 1.28은 시퀀스 메타데이터와 미디어 바이트를 저장한다. 프로젝트 메타데이터는 필드 순서가 고정된 CBOR이고 미디어는 별도 레코드이다. 문서를 이동하거나 원본 외부 파일을 삭제해도 저장된 바이트는 남는다. 기존 버전 문서는 그대로 읽으며 새 기능을 기록할 때 현재 버전 1.29로 올린다. `SerializationLimits`의 프로젝트 바이트, 미디어 총량 및 자산 개수 제한과 기존 컨테이너 제한을 적용한다.\n"
+      "raw": "정규 `.iisc` 1.28은 시퀀스 메타데이터와 미디어 바이트를 저장한다. 프로젝트 메타데이터는 필드 순서가 고정된 CBOR이고 미디어는 별도 레코드이다. 문서를 이동하거나 원본 외부 파일을 삭제해도 저장된 바이트는 남는다. 기존 버전 문서는 그대로 읽으며 새 기능을 기록할 때 최소 1.29로 올리고 기존의 높은 버전은 유지한다. `SerializationLimits`의 프로젝트 바이트, 미디어 총량 및 자산 개수 제한과 기존 컨테이너 제한을 적용한다.\n"
     },
     {
       "id": "b000010",
@@ -375,7 +375,15 @@
   "indexes": {
     "directive_candidates": [],
     "commands": [],
-    "links": [],
+    "links": [
+      {
+        "block_id": "b000041",
+        "label": "시퀀스 Python 브리지 계약",
+        "target": "SEQUENCE_PYTHON_ABI.md",
+        "kind": "relative",
+        "line": 48
+      }
+    ],
     "tables": []
   },
   "provenance": {

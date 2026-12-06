@@ -10,7 +10,7 @@
   },
   "source": {
     "path": "docs/API.md",
-    "sha256": "cf24df3774c15147b1172b754d60f5fb5dcab81eee8c072a260aeba62abc2b38",
+    "sha256": "3b512751df066d1a0c511e89f868bb71e87fbbd3025b7647d2a205f23c8f8e5b",
     "bytes": 80907,
     "line_count": 663,
     "encoding": "utf-8",
@@ -345,7 +345,7 @@
       "kind": "paragraph",
       "start_line": 61,
       "end_line": 66,
-      "raw": "`DocumentFile::upgradeFormat()`은 열린 작업 파일의 모델만 현재 IISC 1.29로\n갱신하는 동기 작업이다. 콘텐츠와 저작자 기록을 유지하며, 성공한 변경은 저장\n리비전만 한 번 진행시킨다. 현재 형식은 `changed=false`인 무작업이며, 기존 편집의\n충돌·파일 교체·리소스 제한·롤백 규칙을 적용한다. 파일이 열리지 않았으면 `NotOpen`이다.\n스냅샷과 작업 파일의 경로 기반 도구는 [IISC_UPGRADE_CLI.md](IISC_UPGRADE_CLI.md)에\n명세된 설치 CLI `iisc-upgrade`이다.\n"
+      "raw": "`DocumentFile::upgradeFormat()`은 열린 작업 파일의 모델만 현재 IISC 1.31로\n갱신하는 동기 작업이다. 콘텐츠와 저작자 기록을 유지하며, 성공한 변경은 저장\n리비전만 한 번 진행시킨다. 현재 형식은 `changed=false`인 무작업이며, 기존 편집의\n충돌·파일 교체·리소스 제한·롤백 규칙을 적용한다. 파일이 열리지 않았으면 `NotOpen`이다.\n스냅샷과 작업 파일의 경로 기반 도구는 [IISC_UPGRADE_CLI.md](IISC_UPGRADE_CLI.md)에\n명세된 설치 CLI `iisc-upgrade`이다.\n"
     },
     {
       "id": "b000046",
@@ -3052,7 +3052,7 @@
       "kind": "paragraph",
       "start_line": 563,
       "end_line": 564,
-      "raw": "모든 12 조건부 타입은 `getControlNetParameters` 와 `DocumentEditor::controlNetParameters` 를 통해 타입화된 레이어/객체 스냅샷을 노출합니다. `setControlNetParameters` 는 하나의 레이어와 모든 고유한 소스 상태를 원자적으로 적용하며, `patchControlNetSettings` 는 다른 것들을 대체하지 않고 선택된 공통 필드를 편집합니다. 상세 필드, 출력 옵션, 소유권 및 롤백 규칙은 문서화되어 있습니다.\n[CONTROLNET_PARAMETERS.md](CONTROLNET_PARAMETERS.md). 네이티브 모델 1.20은 명시적 타입과 레이어 외형을 추가했으며 현재 모델은 1.29이다.\n"
+      "raw": "모든 12 조건부 타입은 `getControlNetParameters` 와 `DocumentEditor::controlNetParameters` 를 통해 타입화된 레이어/객체 스냅샷을 노출합니다. `setControlNetParameters` 는 하나의 레이어와 모든 고유한 소스 상태를 원자적으로 적용하며, `patchControlNetSettings` 는 다른 것들을 대체하지 않고 선택된 공통 필드를 편집합니다. 상세 필드, 출력 옵션, 소유권 및 롤백 규칙은 문서화되어 있습니다.\n[CONTROLNET_PARAMETERS.md](CONTROLNET_PARAMETERS.md). 네이티브 모델 1.20은 명시적 타입과 레이어 외형을 추가했으며 현재 모델은 1.31이다.\n"
     },
     {
       "id": "b000352",

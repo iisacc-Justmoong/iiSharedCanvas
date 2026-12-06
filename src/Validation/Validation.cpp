@@ -3,6 +3,7 @@
 #include "Document/LayerMaskValidation_p.hpp"
 #include "Document/ShapeCombinationPlan.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -434,6 +435,9 @@ ValidationResult validate(const Document &document)
 
     if (document.formatVersion.minor < 24 && !document.relations.empty())
         addIssue(result, ValidationCode::UnsupportedFormatVersion, "relations", "selection and layer relations require format 1.24");
+    if (document.formatVersion.minor < 30 && std::ranges::any_of(document.relations.groups.groups(),
+            [](const auto &group) { return group.mask.has_value() || !group.emptyAboveLayerId.empty(); }))
+        addIssue(result, ValidationCode::UnsupportedFormatVersion, "relations.groups", "group masks and empty-group anchors require format 1.30");
     if (const auto error=document.relations.validate(document); !error.empty())
         addIssue(result, ValidationCode::InvalidSelectionLayerRelations, "relations", error);
 
@@ -886,6 +890,18 @@ ValidationResult validate(const Document &document)
                     || playback.sourceOutFrame.value_or(asset->frames.size()) > asset->frames.size()))) {
                 addIssue(result, ValidationCode::InvalidVideoPlayback, layerPath + ".playback",
                          "video requires format 1.6, one static video source, a nonempty source trim and supported end behavior");
+            }
+            if (!playback.frameMap.empty()) {
+                const auto range=properties.frameRange.value_or(LayerFrameRange{0,document.timeline.frameCount ? document.timeline.frameCount-1 : 0});
+                const auto count=std::uint64_t(range.lastFrame)-range.firstFrame+1;
+                const bool invalidRange=range.firstFrame>range.lastFrame || range.lastFrame>=document.timeline.frameCount;
+                const std::uint64_t end=asset ? (playback.sourceOutFrame ? *playback.sourceOutFrame : asset->frames.size()) : 0;
+                const bool invalidEntry=asset && std::ranges::any_of(playback.frameMap,[&](const auto &entry) {
+                    return entry && (*entry<playback.sourceInFrame || *entry>=end);
+                });
+                if (document.formatVersion.minor<31 || invalidRange || count!=playback.frameMap.size() || invalidEntry)
+                    addIssue(result,ValidationCode::InvalidVideoPlayback,layerPath+".playback.frameMap",
+                             "explicit video frames require format 1.31, the complete exposure and valid source indices");
             }
         }
 

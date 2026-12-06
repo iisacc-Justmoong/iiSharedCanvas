@@ -186,6 +186,54 @@ void windowPersistence()
     expect(mappedBytes.ok() && mapped.ok() && mapped.document.sequenceProject==trackWindow.sequenceProject,
            "track effect time mappings survive IISC 1.29 persistence");
 }
+
+// Sequence history must preserve newer, independently versioned document
+// features across publication and replay; its media remains document-owned.
+void newerGroupMaskPersistence()
+{
+    auto canvas = document();
+    // This fixture specifically verifies that the pre-existing 1.30 group-mask
+    // format survives sequence edits, independently of the current default.
+    canvas.formatVersion.minor = 30;
+    canvas.assets.emplace_back(RasterAsset{"paint", makeRasterLayer(4, 4, 0xffff0000)});
+    canvas.layers.emplace_back(StaticBitmapLayer{{"layer", "Layer"}, StaticSource{"paint"}});
+    auto coverage = TiledMask::fromRaster({{0, 0}, {4, 4}}, {0, 0},
+                                         RasterMask{{4, 4}, std::vector<std::uint8_t>(16, 128)});
+    expect(coverage.ok() &&
+           canvas.relations.groups.insert({"group", "Group", "", LayerGroupMode::PassThrough, true}) &&
+           canvas.relations.groups.assign("layer", "group") &&
+           canvas.relations.groups.setMask("group", LayerGroupMask{std::make_shared<TiledMask>(coverage.mask), true, false, 1.0}),
+           "prepare a version 1.30 group mask");
+    DocumentHistory history(canvas);
+    expect(history.setSequenceProject(project(), {ownedMedia()}).changed &&
+           canvas.formatVersion.minor == 30 && history.undo().changed && history.redo().changed,
+           "sequence edits and replay preserve the newer document version");
+    const auto encoded = encodeIisc(canvas);
+    const auto decoded = encoded.ok() ? decodeIisc(encoded.bytes) : IiscDecodeResult{};
+    const auto *group = decoded.ok() ? decoded.document.relations.groups.find("group") : nullptr;
+    expect(group && group->mask && group->mask->coverage &&
+           group->mask->coverage->coverage(0, 0) == 128 && decoded.document.sequenceProject,
+           "sequence and group mask both survive a 1.30 document round trip");
+    // The newer source-video mapping must likewise survive the same sequence
+    // transaction and replay without lowering its format or losing the mask.
+    auto videoCanvas=canvas;
+    videoCanvas.formatVersion.minor=31;
+    videoCanvas.sequenceProject.reset();videoCanvas.sequenceMedia.clear();
+    videoCanvas.assets.emplace_back(VideoAsset{"source-video",{24,1},{makeRasterLayer(1,1,0xff123456)}});
+    VideoLayer video{{"video-layer","Video"},StaticSource{"source-video"}};
+    video.playback.frameMap={0};videoCanvas.layers.emplace_back(std::move(video));
+    DocumentHistory videoHistory(videoCanvas);
+    expect(videoHistory.setSequenceProject(project(),{ownedMedia()}).changed &&
+           videoCanvas.formatVersion.minor==31 && videoHistory.undo().changed && videoHistory.redo().changed,
+           "sequence replay must preserve a 1.31 source-video mapping");
+    const auto saved=encodeIisc(videoCanvas);
+    const auto restored=saved.ok() ? decodeIisc(saved.bytes) : IiscDecodeResult{};
+    const auto* restoredVideo=restored.ok() ? findVideoLayer(restored.document,"video-layer") : nullptr;
+    const auto* restoredGroup=restored.ok() ? restored.document.relations.groups.find("group") : nullptr;
+    expect(restoredVideo && restoredVideo->playback.frameMap==std::vector<std::optional<FrameIndex>>{0} &&
+           restoredGroup && restoredGroup->mask && restored.document.sequenceProject,
+           "sequence, group mask and source-video mapping must survive together");
+}
 } // namespace
 
 int main(int argc, char **argv)
@@ -203,5 +251,6 @@ int main(int argc, char **argv)
     documentOwnershipAndHistory();
     workingFileRoundTrip();
     windowPersistence();
+    newerGroupMaskPersistence();
     return failures ? 1 : 0;
 }

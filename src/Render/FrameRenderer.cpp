@@ -4,6 +4,7 @@
 #include "Document/CanvasAffine_p.hpp"
 #include "Document/LinkedAssetResolver.h"
 #include "Bitmap/BitmapProcessing.h"
+#include "Bitmap/TiledMask.h"
 #include "Render/LayerStyleEvaluator.h"
 
 #include "Validation/Validation.h"
@@ -1084,6 +1085,35 @@ double maskCoverage(const std::optional<PreparedMask> &mask, const FrameRenderTi
     return value/(samples*samples);
 }
 
+// Group coverage is immutable and already expressed in document coordinates.
+// Smooth sampling follows the same four-by-four integration used by layer
+// masks; values outside the represented domain are zero before inversion.
+double groupMaskCoverage(const LayerGroupMask &mask, const FrameRenderTileRequest &request, int x, int y)
+{
+    const auto at = [&](double px, double py) {
+        if (!std::isfinite(px) || !std::isfinite(py) ||
+            px < std::numeric_limits<std::int32_t>::min() || px > std::numeric_limits<std::int32_t>::max() ||
+            py < std::numeric_limits<std::int32_t>::min() || py > std::numeric_limits<std::int32_t>::max()) return 0.0;
+        return double(mask.coverage->coverage(static_cast<std::int32_t>(px),static_cast<std::int32_t>(py)))/255.0;
+    };
+    const auto sample = [&](double wx, double wy) {
+        if (request.sampling == RasterSampling::Nearest) return at(std::floor(wx),std::floor(wy));
+        const double sx=std::floor(wx-.5), sy=std::floor(wy-.5), dx=wx-.5-sx, dy=wy-.5-sy;
+        return (at(sx,sy)*(1-dx)+at(sx+1,sy)*dx)*(1-dy) +
+               (at(sx,sy+1)*(1-dx)+at(sx+1,sy+1)*dx)*dy;
+    };
+    const double dx=double(request.region.extent.width)/request.outputExtent.width;
+    const double dy=double(request.region.extent.height)/request.outputExtent.height;
+    const int samples=request.sampling==RasterSampling::Smooth ? 4 : 1;
+    double value=0;
+    for (int sy=0;sy<samples;++sy) for (int sx=0;sx<samples;++sx)
+        value+=sample(request.region.origin.x+(x+(sx+.5)/samples)*dx,
+                      request.region.origin.y+(y+(sy+.5)/samples)*dy);
+    value/=samples*samples;
+    if (mask.inverted) value=1-value;
+    return std::clamp(1-mask.density+mask.density*value,0.0,1.0);
+}
+
 RasterProcessResult filterLayer(const RasterLayer &original, const std::vector<LayerFilter> &filters)
 {
     auto current = original;
@@ -2042,12 +2072,32 @@ static FrameTileRenderResult composeFrameLayersImpl(
                         const auto &node=nodes[children[i]];
                         if (node.group) {
                             if (node.group->visible) {
+                                const auto &mask=node.group->mask;
+                                if (mask && mask->enabled && (!mask->coverage || !*mask->coverage ||
+                                    !std::isfinite(mask->density) || mask->density<0 || mask->density>1)) {
+                                    compositionError="invalid group mask"; return;
+                                }
+                                // A pass-through group must see the real
+                                // backdrop for its blend modes and adjustments.
+                                // Retain that backdrop, then blend the group's
+                                // complete change by its document-space mask.
+                                const auto before=mask && mask->enabled ? std::optional<RasterLayer>(target) : std::nullopt;
                                 if (node.group->mode==LayerGroupMode::PassThrough) compose(children[i],target);
                                 else {
                                     auto isolated=makeRasterLayer(request.outputExtent.width,request.outputExtent.height,0);
                                     compose(children[i],isolated);
                                     FrameLayerTileRenderResult normal;
                                     compositeTile(target,isolated,normal,request,1);
+                                }
+                                if (before && compositionError.empty()) {
+                                    RasterMask coverage{request.outputExtent,{}};
+                                    coverage.alpha.reserve(target.pixels.size());
+                                    for (int y=0;y<request.outputExtent.height;++y)
+                                        for (int x=0;x<request.outputExtent.width;++x)
+                                            coverage.alpha.push_back(static_cast<std::uint8_t>(std::lround(groupMaskCoverage(*mask,request,x,y)*255)));
+                                    auto blended=blendRaster(*before,target,coverage);
+                                    if (!blended.ok()) { compositionError=std::move(blended.error); return; }
+                                    target=std::move(blended.pixels);
                                 }
                             }
                             ++i; continue;

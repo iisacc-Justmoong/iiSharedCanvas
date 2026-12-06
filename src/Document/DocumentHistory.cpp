@@ -261,6 +261,16 @@ struct LayerTransactionChange {
     std::vector<detail::AssetHistorySnapshot> guards;
 };
 struct TimelineChange { Timeline before, after; };
+// Only timing and source references are retained: video pixel ownership remains
+// in the document, including when other layers share the source asset.
+struct VideoFrameChange {
+    std::string layerId, sourceAssetId;
+    FrameRate sourceFrameRate{};
+    std::size_t sourceFrameCount=0;
+    Timeline beforeTimeline{}, afterTimeline{};
+    std::optional<LayerFrameRange> beforeRange, afterRange;
+    VideoPlayback beforePlayback, afterPlayback;
+};
 struct PixelAspectChange { DocumentPixelAspectRatio before,after; };
 struct LinkedCanvasChange { LinkedCanvasAsset before, after; };
 struct ProceduralContentChange { Asset before, after; };
@@ -280,7 +290,7 @@ struct Entry {
                  std::unique_ptr<ProceduralContentChange>, std::unique_ptr<LayerBatchChange>,
                  std::unique_ptr<LayerTransactionChange>, std::unique_ptr<VectorAssetChange>,
                  std::unique_ptr<CanvasGeometryChange>,PixelAspectChange,
-                 std::unique_ptr<SequenceProjectChange>> change;
+                 std::unique_ptr<SequenceProjectChange>, std::unique_ptr<VideoFrameChange>> change;
 };
 bool addSize(std::size_t &total, std::size_t value) noexcept {
     if (value > std::numeric_limits<std::size_t>::max() - total) return false;
@@ -297,8 +307,10 @@ bool relationsSize(std::size_t &total,const SelectionLayerRelations &value) noex
             (c.mask && !addSize(total,c.mask->storage_bytes()))) return false;
     for (const auto &g:value.groups.groups())
         if (!addSize(total,sizeof(g)) || !addSize(total,g.id.size()) || !addSize(total,g.name.size()) ||
-            !addSize(total,g.parentId.size()) || !addSize(total,sizeof(std::pair<const std::string,std::size_t>)) ||
-            !addSize(total,g.id.size())) return false;
+            !addSize(total,g.parentId.size()) || !addSize(total,g.emptyAboveLayerId.size()) ||
+            !addSize(total,sizeof(std::pair<const std::string,std::size_t>)) ||
+            !addSize(total,g.id.size()) ||
+            (g.mask && g.mask->coverage && !addSize(total,g.mask->coverage->storage_bytes()))) return false;
     for (const auto &m:value.groups.memberships())
         if (!addSize(total,sizeof(m)) || !addSize(total,m.layerId.size()) || !addSize(total,m.groupId.size())) return false;
     for (const auto &e:value.links.edges())
@@ -381,6 +393,10 @@ bool layerStructureSize(std::size_t &total,const Layer &layer,
     }
     if (const auto *control=controlNetSettings(layer))
         if (!text(control->modelId) || !text(control->modelRevision)) return false;
+    // A source-frame edit owns a mapping per exposure. Account for both
+    // retained snapshots so history cannot bypass its explicit memory budget.
+    if (const auto *video=std::get_if<VideoLayer>(&layer))
+        if (!addElements(total,video->playback.frameMap.size(),sizeof(std::optional<FrameIndex>))) return false;
     if (const auto *semantic=std::get_if<SemanticSegmentLayer>(&layer)) {
         const auto &s=semantic->segmentation; const auto &t=s.taxonomy;
         if (!text(t.id) || !text(t.version) || !text(t.sourceUri) ||
@@ -2333,12 +2349,19 @@ public:
                     target.formatVersion = version;
                 }
             } guard{target, project, media, authorship, version};
-            target.formatVersion.minor = CurrentFormatMinor;
+            // A sequence edit requires format 1.29. Preserve a newer input
+            // version so unrelated features, including group masks, retain
+            // their encoding contract rather than being silently downgraded.
+            const auto sequenceMinor = std::max(version.minor, std::uint16_t{29});
+            target.formatVersion.minor = sequenceMinor;
             if (!validate(target).ok()) {
                 failure = DocumentHistoryCode::InvalidArgument;
                 return false;
             }
             recordDocumentChange(target);
+            // The general change recorder upgrades to the latest version;
+            // sequence publication keeps its established minimum contract.
+            target.formatVersion.minor = sequenceMinor;
             guard.committed = true;
             return true;
         };
@@ -2411,6 +2434,102 @@ public:
                 SequenceProjectChange{owner->sequenceProject, std::move(next), owner->sequenceMedia, std::move(media)}));
             const auto code = applySequenceProject(*std::get<std::unique_ptr<SequenceProjectChange>>(entry->change), true);
             if (code != DocumentHistoryCode::None) return {code};
+            return publish(std::move(entry));
+        } catch (const std::bad_alloc &) { return {DocumentHistoryCode::LimitExceeded}; }
+          catch (...) { return {DocumentHistoryCode::EditRejected}; }
+    }
+
+    // Replay only after checking the exact source interpretation and all
+    // timing values. File owners publish one validated transaction; in-memory
+    // owners restore layers, timeline, authorship and version on every failure.
+    DocumentHistoryCode applyVideoFrames(const VideoFrameChange &change,bool forward) {
+        const auto &expectedTimeline=forward ? change.beforeTimeline : change.afterTimeline;
+        const auto &nextTimeline=forward ? change.afterTimeline : change.beforeTimeline;
+        const auto &expectedRange=forward ? change.beforeRange : change.afterRange;
+        const auto &nextRange=forward ? change.afterRange : change.beforeRange;
+        const auto &expectedPlayback=forward ? change.beforePlayback : change.afterPlayback;
+        const auto &nextPlayback=forward ? change.afterPlayback : change.beforePlayback;
+        DocumentHistoryCode failure=DocumentHistoryCode::None;
+        const auto mutate=[&](Document &d) {
+            auto *layer=findVideoLayer(d,change.layerId);
+            const auto *source=layer ? std::get_if<StaticSource>(&layer->source) : nullptr;
+            const auto *asset=source ? findVideoAsset(d,source->assetId) : nullptr;
+            if (!layer || !source || !asset || source->assetId!=change.sourceAssetId ||
+                asset->frameRate.numerator!=change.sourceFrameRate.numerator ||
+                asset->frameRate.denominator!=change.sourceFrameRate.denominator ||
+                asset->frames.size()!=change.sourceFrameCount || !sameTimeline(d.timeline,expectedTimeline) ||
+                layer->properties.frameRange!=expectedRange || !(layer->playback==expectedPlayback)) {
+                failure=DocumentHistoryCode::Conflict; return false;
+            }
+            if (d.relations.locks.effective(d,change.layerId)!=LayerLock::None) {
+                failure=DocumentHistoryCode::EditRejected; return false;
+            }
+            layer->properties.frameRange=nextRange;
+            layer->playback=nextPlayback;
+            d.timeline=nextTimeline;
+            d.formatVersion.minor=CurrentFormatMinor;
+            if (!validate(d).ok()) { failure=DocumentHistoryCode::InvalidArgument; return false; }
+            recordDocumentChange(d); return true;
+        };
+        if (file) {
+            const auto result=file->edit(mutate);
+            if (!result.ok()) return failure!=DocumentHistoryCode::None ? failure : fileFailure(file);
+            return result.changed ? DocumentHistoryCode::None : DocumentHistoryCode::Conflict;
+        }
+        const auto oldTimeline=memory->timeline;
+        LayersGuard guard(*memory);
+        try {
+            if (!mutate(*memory)) { memory->timeline=oldTimeline; return failure; }
+        } catch (...) { memory->timeline=oldTimeline; throw; }
+        guard.published=true; return DocumentHistoryCode::None;
+    }
+    DocumentHistoryResult videoFrames(const VideoSourceFrameEditPlan &plan,std::string_view label) {
+        if (busy) return {DocumentHistoryCode::Reentrant};
+        busy=true; struct Guard { bool &b; ~Guard(){b=false;} } guard{busy};
+        if (const auto state=current(); state!=DocumentHistoryCode::None) return {state};
+        if (preview) return {DocumentHistoryCode::PreviewActive};
+        try {
+            const auto *d=document();
+            if (!d || plan.sourceRevision!=d->authorship.revision() || !sameTimeline(d->timeline,plan.sourceTimeline))
+                return {DocumentHistoryCode::Conflict};
+            const auto *layer=findVideoLayer(*d,plan.layerId);
+            const auto *source=layer ? std::get_if<StaticSource>(&layer->source) : nullptr;
+            const auto *asset=source ? findVideoAsset(*d,source->assetId) : nullptr;
+            if (!layer || !source || !asset || source->assetId!=plan.sourceAssetId ||
+                asset->frameRate.numerator!=plan.sourceFrameRate.numerator ||
+                asset->frameRate.denominator!=plan.sourceFrameRate.denominator ||
+                asset->frames.size()!=plan.sourceFrameCount || layer->properties.frameRange!=plan.sourceRange ||
+                !(layer->playback==plan.sourcePlayback)) return {DocumentHistoryCode::Conflict};
+            if (d->relations.locks.effective(*d,plan.layerId)!=LayerLock::None)
+                return {DocumentHistoryCode::EditRejected};
+            const auto oldRange=plan.sourceRange.value_or(LayerFrameRange{0,d->timeline.frameCount-1});
+            const auto oldCount=std::uint64_t(oldRange.lastFrame)-oldRange.firstFrame+1;
+            const auto end=std::uint64_t(plan.range.lastFrame)+1;
+            const auto count=std::uint64_t(plan.range.lastFrame)-plan.range.firstFrame+1;
+            if (plan.range.firstFrame!=oldRange.firstFrame || plan.range.lastFrame<plan.range.firstFrame ||
+                end>std::numeric_limits<FrameIndex>::max() || count!=plan.frames.size() ||
+                !(count==oldCount+1 || (oldCount>1 && count==oldCount-1)) ||
+                plan.timelineFrameCount!=std::max<std::uint64_t>(d->timeline.frameCount,end))
+                return {DocumentHistoryCode::InvalidArgument};
+            std::size_t bytes=sizeof(Entry)+sizeof(VideoFrameChange);
+            if (!addSize(bytes,label.size()) || !addSize(bytes,plan.layerId.size()) ||
+                !addSize(bytes,plan.sourceAssetId.size()) ||
+                !addElements(bytes,plan.sourcePlayback.frameMap.size(),sizeof(std::optional<FrameIndex>)) ||
+                !addElements(bytes,plan.frames.size(),sizeof(std::optional<FrameIndex>)) || !canAdmit(bytes))
+                return {DocumentHistoryCode::BudgetExceeded};
+            auto change=std::make_unique<VideoFrameChange>();
+            change->layerId=plan.layerId; change->sourceAssetId=plan.sourceAssetId;
+            change->sourceFrameRate=plan.sourceFrameRate; change->sourceFrameCount=plan.sourceFrameCount;
+            change->beforeTimeline=d->timeline; change->afterTimeline=d->timeline;
+            change->afterTimeline.frameCount=plan.timelineFrameCount;
+            change->beforeRange=plan.sourceRange; change->afterRange=plan.range;
+            change->beforePlayback=plan.sourcePlayback; change->afterPlayback=plan.sourcePlayback;
+            change->afterPlayback.frameMap=plan.frames;
+            undo.reserve(undo.size()+1);
+            auto entry=std::make_unique<Entry>(); entry->label=label; entry->bytes=bytes;
+            entry->change.emplace<std::unique_ptr<VideoFrameChange>>(std::move(change));
+            const auto code=applyVideoFrames(*std::get<std::unique_ptr<VideoFrameChange>>(entry->change),true);
+            if (code!=DocumentHistoryCode::None) return {code};
             return publish(std::move(entry));
         } catch (const std::bad_alloc &) { return {DocumentHistoryCode::LimitExceeded}; }
           catch (...) { return {DocumentHistoryCode::EditRejected}; }
@@ -2740,6 +2859,8 @@ public:
                 code=applyPixelAspect(*aspect,forward);
             else if (auto *sequence=std::get_if<std::unique_ptr<SequenceProjectChange>>(&entry.change))
                 code=applySequenceProject(**sequence,forward);
+            else if (auto *video=std::get_if<std::unique_ptr<VideoFrameChange>>(&entry.change))
+                code=applyVideoFrames(**video,forward);
             else code=DocumentHistoryCode::EditRejected;
             if (code!=DocumentHistoryCode::None) return {code};
             const auto bytes=entry.bytes;
@@ -2896,6 +3017,9 @@ DocumentHistoryResult DocumentHistory::replaceVectorPath(std::string_view id,std
 }
 DocumentHistoryResult DocumentHistory::setTimeline(Timeline timeline,std::string_view label) {
     return m_impl->timeline(timeline,label);
+}
+DocumentHistoryResult DocumentHistory::applyVideoSourceFrames(const VideoSourceFrameEditPlan &plan,std::string_view label) {
+    return m_impl->videoFrames(plan,label);
 }
 DocumentHistoryResult DocumentHistory::setSelectionLayerRelations(SelectionLayerRelations relations,std::string_view label) {
     return m_impl->relations(std::move(relations),label);

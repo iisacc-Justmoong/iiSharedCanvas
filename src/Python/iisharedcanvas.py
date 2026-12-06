@@ -997,6 +997,9 @@ class CanvasDocument:
                              ctypes.c_int32,ctypes.c_int32,ctypes.c_int,ctypes.c_int,ctypes.c_int,
                              ctypes.c_int,ctypes.c_double,u8p,ctypes.c_size_t],ctypes.c_int),
             "set_frame_count": ([p,ctypes.c_uint32],ctypes.c_int),
+            "video_frame_plan": ([p,ctypes.c_char_p,ctypes.c_int,ctypes.c_uint32,ctypes.c_size_t,
+                                  u8p,ctypes.c_size_t,ctypes.POINTER(ctypes.c_size_t)],ctypes.c_int),
+            "video_frame_edit": ([p,ctypes.c_char_p,ctypes.c_int,ctypes.c_uint32,ctypes.c_size_t],ctypes.c_int),
             "composite": ([p,ctypes.POINTER(ctypes.c_char_p),ctypes.c_size_t,ctypes.c_uint32,
                            ctypes.c_int32,ctypes.c_int32,ctypes.c_int32,ctypes.c_int32,
                            ctypes.c_int32,ctypes.c_int32,ctypes.c_int,u8p,ctypes.c_size_t,
@@ -1034,6 +1037,13 @@ class CanvasDocument:
             "group_set": ([p,ctypes.c_char_p,ctypes.c_char_p,ctypes.c_char_p,ctypes.c_int,ctypes.c_int],ctypes.c_int),
             "group_delete": ([p,ctypes.c_char_p],ctypes.c_int),
             "group_assign": ([p,ctypes.c_char_p,ctypes.c_char_p],ctypes.c_int),
+            "group_anchor": ([p,ctypes.c_char_p,ctypes.c_char_p],ctypes.c_int),
+            "group_mask_set": ([p,ctypes.c_char_p,ctypes.c_int32,ctypes.c_int32,ctypes.c_int32,ctypes.c_int32,
+                                u8p,ctypes.c_size_t,ctypes.c_int,ctypes.c_int,ctypes.c_double],ctypes.c_int),
+            "group_mask_clear": ([p,ctypes.c_char_p],ctypes.c_int),
+            "group_mask_coverage": ([p,ctypes.c_char_p,ctypes.c_int32,ctypes.c_int32,u8p],ctypes.c_int),
+            "group_mask_info": ([p,ctypes.c_char_p,*([ctypes.POINTER(ctypes.c_int32)]*4),
+                                 ctypes.POINTER(ctypes.c_int),ctypes.POINTER(ctypes.c_int),ctypes.POINTER(ctypes.c_double)],ctypes.c_int),
             "link": ([p,ctypes.c_char_p,ctypes.c_char_p,ctypes.c_int],ctypes.c_int),
             "lock": ([p,ctypes.c_char_p,ctypes.c_int,ctypes.c_uint8],ctypes.c_int),
             "relations": ([p,u8p,ctypes.c_size_t,ctypes.POINTER(ctypes.c_size_t)],ctypes.c_int),
@@ -1762,6 +1772,25 @@ class CanvasDocument:
             raise ValueError("Frame count must be a positive 32-bit integer")
         self._call("set_frame_count",count)
 
+    @staticmethod
+    def _video_frame_parameters(operation, maximum_entries):
+        operations={"insert_blank":0,"duplicate":1,"remove":2}
+        if not isinstance(operation,str) or operation not in operations:
+            raise ValueError("Unknown video frame operation")
+        if type(maximum_entries) is not int or not 1<=maximum_entries<=1048576:
+            raise ValueError("Video frame entry budget must be between 1 and 1048576")
+        return operations[operation],maximum_entries
+
+    def plan_video_source_frame(self, layer, operation, frame, *, maximum_entries=262144):
+        """Return detached source indices and exposure without modifying the document."""
+        code,budget=self._video_frame_parameters(operation,maximum_entries)
+        return self._json("video_frame_plan",self._identifier(layer),code,self._frame(frame),budget)
+
+    def edit_video_source_frame(self, layer, operation, frame, *, maximum_entries=262144):
+        """Apply one source-preserving frame edit as a single undoable operation."""
+        code,budget=self._video_frame_parameters(operation,maximum_entries)
+        self._call("video_frame_edit",self._identifier(layer),code,self._frame(frame),budget)
+
     def layer_css(self, layer, *, frame=0):
         """Return CSS declarations and a list of unrepresented layer features."""
         return self._json("layer_css",self._identifier(layer),self._frame(frame))
@@ -1904,6 +1933,53 @@ class CanvasDocument:
     def assign_group(self, layer: str, group: str = ""):
         """Assign a layer to a group, or move it to the root with an empty group."""
         self._call("group_assign",self._identifier(layer),self._text(group))
+
+    def set_empty_group_anchor(self, identifier: str, layer: str = ""):
+        """Place an empty group above a same-parent layer as one undoable edit.
+
+        An empty layer clears the anchor. The document validates that a named
+        layer exists and shares the group's parent before committing the edit.
+        """
+        self._call("group_anchor",self._identifier(identifier),self._text(layer))
+
+    def set_group_mask(self, identifier: str, width: int, height: int, coverage: bytes, *,
+                       origin=(0, 0), enabled=True, inverted=False, density=1.0):
+        """Replace a group's document-coordinate coverage in one history edit.
+
+        Coverage is copied before return; rejected input leaves the document
+        and its undo/redo history unchanged. Calls belong to the document owner.
+        """
+        alpha=bytes(coverage)
+        if (not isinstance(width,int) or not isinstance(height,int) or width<=0 or height<=0 or
+                width>0x7fffffff or height>0x7fffffff or len(alpha)!=width*height or
+                len(origin)!=2 or any(not isinstance(v,int) or not -(2**31)<=v<2**31 for v in origin) or
+                not isinstance(enabled,bool) or not isinstance(inverted,bool) or
+                not isinstance(density,(int,float)) or not math.isfinite(density) or not 0<=density<=1):
+            raise ValueError("Invalid group mask extent, coverage or settings")
+        data=(ctypes.c_uint8*len(alpha)).from_buffer_copy(alpha)
+        self._call("group_mask_set",self._identifier(identifier),*origin,width,height,data,len(alpha),
+                   int(enabled),int(inverted),float(density))
+
+    def clear_group_mask(self, identifier: str):
+        """Remove an existing group's mask as one undoable document edit."""
+        self._call("group_mask_clear",self._identifier(identifier))
+
+    def group_mask_coverage(self, identifier: str, x: int, y: int) -> int:
+        """Return raw 0–255 mask coverage at a document-coordinate pixel."""
+        if any(not isinstance(v,int) or not -(2**31)<=v<2**31 for v in (x,y)):
+            raise ValueError("Coordinates must be signed 32-bit integers")
+        value=ctypes.c_uint8()
+        self._call("group_mask_coverage",self._identifier(identifier),x,y,ctypes.byref(value))
+        return value.value
+
+    def group_mask_info(self, identifier: str):
+        """Return detached bounds and rendering options for a group mask."""
+        x=ctypes.c_int32(); y=ctypes.c_int32(); width=ctypes.c_int32(); height=ctypes.c_int32()
+        enabled=ctypes.c_int(); inverted=ctypes.c_int(); density=ctypes.c_double()
+        self._call("group_mask_info",self._identifier(identifier),ctypes.byref(x),ctypes.byref(y),
+                   ctypes.byref(width),ctypes.byref(height),ctypes.byref(enabled),ctypes.byref(inverted),ctypes.byref(density))
+        return {"origin":(x.value,y.value),"extent":(width.value,height.value),
+                "enabled":bool(enabled.value),"inverted":bool(inverted.value),"density":density.value}
 
     def link_layers(self, first: str, second: str, *, linked: bool = True):
         """Add or remove an undirected link without propagating edits."""

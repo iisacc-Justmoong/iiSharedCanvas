@@ -1,6 +1,6 @@
 <a id="write-through-document-files"></a>
 
-Native의 현재 작업 저장 형식은 **2**이며 [타일 저장 계약](WORKING_FILE_TILES.md)을 따른다. 아래 스키마 1 설명과 과거 버전별 확장은 Qt API 및 기존 작업 파일의 계약이다. 정규 IISC 문서 형식은 현재 1.29이며 작업 저장 형식과 독립적이다.
+Native의 현재 작업 저장 형식은 **2**이며 [타일 저장 계약](WORKING_FILE_TILES.md)을 따른다. 아래 스키마 1 설명과 과거 버전별 확장은 Qt API 및 기존 작업 파일의 계약이다. 정규 IISC 문서 형식은 현재 1.31이며 작업 저장 형식과 독립적이다.
 
 # 쓰기 문서 파일
 
@@ -74,7 +74,7 @@ not replace SQLite's cross-process locks or alter persistence/conflict behavior.
 
 ## 물리 작업 파일 형식, 스키마 1
 
-작동 중인 `.iisc` 파일은 SQLite의 `SQLite format 3\0` 헤더로 시작하고, `application_id=0x49495343`와 `user_version=1`를 포함하며, 정확히 이 2 애플리케이션 테이블을 포함합니다. 스키마 버전은 캔버스 모델의 `FormatVersion`(현재 1.29)와 독립적입니다. 알 수 없는 ID/버전/스키마 객체, 잘못된 레코드 ID/순서, 실패한 체크섬, 잘못된 참조 및 구성된 리소스 제한 위반 안전하게 거부한다.
+작동 중인 `.iisc` 파일은 SQLite의 `SQLite format 3\0` 헤더로 시작하고, `application_id=0x49495343`와 `user_version=1`를 포함하며, 정확히 이 2 애플리케이션 테이블을 포함합니다. 스키마 버전은 캔버스 모델의 `FormatVersion`(현재 1.31)와 독립적입니다. 알 수 없는 ID/버전/스키마 객체, 잘못된 레코드 ID/순서, 실패한 체크섬, 잘못된 참조 및 구성된 리소스 제한 위반 안전하게 거부한다.
 
 `canvas_state`는 한 행을 포함합니다 ( `singleton=1` , non negative signed-64-bit `revision` ). `canvas_records`는 내부 rowid와 `kind`, `id`, `position`, `data` 및 `digest` 열을 가지고 있으며, 이는 `(kind,id)`에서 고유합니다. 데이터는 BLOB이며, 다이제스트는 해당 BLOB의 SHA-256입니다. 포지션은 0기반 주문이며, 해당 종류 내에 있습니다. 레코드 ID는 SQL 텍스트 값에 바인딩되며, 절대 SQL 구문이나 파일 시스템 경로에 연결되지 않습니다.
 

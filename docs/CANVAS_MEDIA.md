@@ -87,3 +87,5 @@ auto snapshot = encodeIisc(document);
 새로운 런타임 또는 링크 의존성이 추가되지 않았습니다. 이는 C++23 패키지/ ABI 리비전으로 SOVERSION 0.11 와 정확한 버전 발견이 있으며, 소비자는 0.11.0에 대해 다시 빌드해야 합니다. 기존 비트맵 /vector 소스 초기화기는 필드 순서를 유지하지만, 철저한 방문자는 추가된 비디오 대안을 처리해야 합니다.
 
 Qt  Quick  `CanvasItem`  는 역 브러시 좌표에 샘플링된 변환을 사용하므로 움직이는  래스터  를 편집하면 현재 프레임의 표시된 위치 아래의 픽셀이 변경됩니다. 비동기 렌더러는 동일한 비디오/운동 평가기를 공유합니다.  PDF  내보내기는 요청된 문서 프레임을 샘플링하고 불투명한 벡터를 경로로 유지하며 선택된 비디오 프레임을 이미지로 임베드합니다; 편집 가능한 운동을 보존하지 않습니다.
+
+형식 1.31에서는 `VideoSourceFramePlanner::execute`가 원본 비디오 픽셀을 수정하지 않고 노출 프레임별 소스 인덱스 또는 투명을 계획한다. `DocumentHistory::applyVideoSourceFrames`는 원본 리비전·속도·범위·잠금과 예산을 다시 확인해 하나의 Undo 항목으로 게시한다. Python `plan_video_source_frame`과 `edit_video_source_frame`도 제공한다. 디코딩된 `VideoAsset`과 이를 공유하는 다른 레이어는 보존되며 개별 프레임 픽셀 페인팅은 아직 지원하지 않는다.

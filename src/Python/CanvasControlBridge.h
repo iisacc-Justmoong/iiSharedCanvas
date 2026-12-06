@@ -118,6 +118,12 @@ IISC_PYTHON_EXPORT int iisc_canvas_apply_image(IiscCanvasControl *,const char *,
     int32_t,int32_t,int,int,int,int,double,const uint8_t *,size_t);
 /* Preserve frame rate and change frame count through one history entry. */
 IISC_PYTHON_EXPORT int iisc_canvas_set_frame_count(IiscCanvasControl *,uint32_t);
+/* Plan or atomically apply a source-video frame edit. The borrowed control and
+   strings remain owned by the caller; operation is 0=insert, 1=duplicate,
+   2=remove. The caller owns the entry budget and any returned JSON buffer. */
+IISC_PYTHON_EXPORT int iisc_canvas_video_frame_plan(IiscCanvasControl *,const char *,int,uint32_t,size_t,
+    uint8_t *,size_t,size_t *);
+IISC_PYTHON_EXPORT int iisc_canvas_video_frame_edit(IiscCanvasControl *,const char *,int,uint32_t,size_t);
 IISC_PYTHON_EXPORT int iisc_canvas_composite(IiscCanvasControl *,const char *const *,size_t,uint32_t,
     int32_t,int32_t,int32_t,int32_t,int32_t,int32_t,int,const uint8_t *,size_t,uint32_t *,size_t);
 /* Text results follow the same size-query and copy protocol as JSON snapshots. */
@@ -158,6 +164,17 @@ IISC_PYTHON_EXPORT int iisc_canvas_selection_coverage(IiscCanvasControl *,const 
 IISC_PYTHON_EXPORT int iisc_canvas_group_set(IiscCanvasControl *,const char *,const char *,const char *,int,int);
 IISC_PYTHON_EXPORT int iisc_canvas_group_delete(IiscCanvasControl *,const char *);
 IISC_PYTHON_EXPORT int iisc_canvas_group_assign(IiscCanvasControl *,const char *,const char *);
+/* Set an empty group's same-parent presentation anchor, or clear it with an
+   empty layer ID. The validated change is one document history transaction. */
+IISC_PYTHON_EXPORT int iisc_canvas_group_anchor(IiscCanvasControl *,const char *,const char *);
+/* Replace, remove or inspect a group's document-coordinate mask. The input
+   bytes are borrowed for the call; the document owns a detached sparse copy. */
+IISC_PYTHON_EXPORT int iisc_canvas_group_mask_set(IiscCanvasControl *,const char *,
+    int32_t,int32_t,int32_t,int32_t,const uint8_t *,size_t,int,int,double);
+IISC_PYTHON_EXPORT int iisc_canvas_group_mask_clear(IiscCanvasControl *,const char *);
+IISC_PYTHON_EXPORT int iisc_canvas_group_mask_coverage(IiscCanvasControl *,const char *,int32_t,int32_t,uint8_t *);
+IISC_PYTHON_EXPORT int iisc_canvas_group_mask_info(IiscCanvasControl *,const char *,
+    int32_t *,int32_t *,int32_t *,int32_t *,int *,int *,double *);
 /* Establish/remove an undirected edge or set layer/group lock flags. */
 IISC_PYTHON_EXPORT int iisc_canvas_link(IiscCanvasControl *,const char *,const char *,int);
 IISC_PYTHON_EXPORT int iisc_canvas_lock(IiscCanvasControl *,const char *,int,uint8_t);

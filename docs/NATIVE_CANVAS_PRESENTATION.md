@@ -4,7 +4,7 @@ iiSharedCanvas의 네이티브 렌더 결과와 iiGUI의 `NativeEditorCanvas`를
 호출자는 렌더할 문서 영역과 출력 픽셀, 현재 iiGUI 조회 값을 명시적으로 전달한다.
 구성 시 `IISHAREDCANVAS_BUILD_QT_API=OFF`와
 `IISHAREDCANVAS_BUILD_GUI_ADAPTER=ON`을 지정한다. 설치 소비자는
-`find_package(iiSharedCanvasGui 0.40 CONFIG REQUIRED)`와
+`find_package(iiSharedCanvasGui 0.41 CONFIG REQUIRED)`와
 `iiSharedCanvas::Gui` 타깃을 사용한다. iiGUI의 설치 의존성도 제공해야 한다.
 화면 변환기는 이동·확대·회전·반전을 반영한 분리된 불변 그리기 스냅샷을 반환한다.
 영역 밖은 투명하며 원본 픽셀과 문서는 변경되지 않는다. 픽셀 예산을 초과하거나

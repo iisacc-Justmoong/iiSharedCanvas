@@ -10,7 +10,7 @@
   },
   "source": {
     "path": "docs/BLUEPRINT.md",
-    "sha256": "653750c439810d1900d7d62c7de85456c5adb224d9cd493942e63718639fcedb",
+    "sha256": "159098b376613b1195ff3654e9f170e60dd31d3c696e03804654b58f8983bbb6",
     "bytes": 44984,
     "line_count": 375,
     "encoding": "utf-8",
@@ -2184,7 +2184,7 @@
       "kind": "paragraph",
       "start_line": 360,
       "end_line": 360,
-      "raw": "캔버스 `Document` 는 이제 이미지, 벡터 및 일정 속도의 비디오 자산을 소유하며, 모든 시각적 레이어에 변환/불투명도 모션 그래픽이 적용됩니다. `CanvasSampling` 는 순수 프레임 평가를 중앙집중화하며, 렌더링 및 비동기 타일 프레젠테이션은 동일한 평가된 상태를 소비합니다. 메타데이터가 풍부한 `TimelineProject`는 선택적으로 문서가 소유하며 현재 영속 형식은 `.iisc` 1.29입니다; 정확한 지원된 동작과 제한 사항은 [CANVAS_MEDIA .md](CANVAS_MEDIA.md) 를 참조하십시오.\n"
+      "raw": "캔버스 `Document` 는 이제 이미지, 벡터 및 일정 속도의 비디오 자산을 소유하며, 모든 시각적 레이어에 변환/불투명도 모션 그래픽이 적용됩니다. `CanvasSampling` 는 순수 프레임 평가를 중앙집중화하며, 렌더링 및 비동기 타일 프레젠테이션은 동일한 평가된 상태를 소비합니다. 메타데이터가 풍부한 `TimelineProject`는 선택적으로 문서가 소유하며 현재 영속 형식은 `.iisc` 1.31입니다; 정확한 지원된 동작과 제한 사항은 [CANVAS_MEDIA .md](CANVAS_MEDIA.md) 를 참조하십시오.\n"
     },
     {
       "id": "b000254",

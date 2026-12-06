@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.31)
-project(iiSharedCanvas VERSION 0.40.2 LANGUAGES CXX)
+project(iiSharedCanvas VERSION 0.41.0 LANGUAGES CXX)
 include(./cmake/ModuleImports.cmake)
 # File creation is owned by iiFileProvider.
 
@@ -142,6 +142,9 @@ if(BUILD_TESTING)
     add_executable(iiSharedCanvasCanvasMediaTest tests/CanvasMediaTest.cpp)
     target_link_libraries(iiSharedCanvasCanvasMediaTest PRIVATE iiSharedCanvas::iiSharedCanvas)
     add_test(NAME iiSharedCanvas.CanvasMedia COMMAND iiSharedCanvasCanvasMediaTest)
+    add_executable(iiSharedCanvasVideoSourceFramePlanTest tests/VideoSourceFramePlanTest.cpp)
+    target_link_libraries(iiSharedCanvasVideoSourceFramePlanTest PRIVATE iiSharedCanvas::iiSharedCanvas)
+    add_test(NAME iiSharedCanvas.VideoSourceFramePlan COMMAND iiSharedCanvasVideoSourceFramePlanTest)
     add_executable(iiSharedCanvasCanvasMediaPersistenceTest tests/CanvasMediaPersistenceTest.cpp)
     target_link_libraries(iiSharedCanvasCanvasMediaPersistenceTest PRIVATE iiSharedCanvas::iiSharedCanvas)
     target_compile_definitions(iiSharedCanvasCanvasMediaPersistenceTest PRIVATE
@@ -276,6 +279,8 @@ add_library(iiSharedCanvasCore ${IISHAREDCANVAS_LIBRARY_TYPE}
         src/Render/LayerStyleEvaluator.h
         src/Document/CanvasSampling.cpp
         src/Document/CanvasSampling.h
+        src/Document/VideoSourceFramePlan.cpp
+        src/Document/VideoSourceFramePlan.h
         src/Document/DocumentEditor.cpp
         src/Document/LinkedAssetResolver.cpp
         src/Document/SelectionLayerRelations.cpp

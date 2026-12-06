@@ -5,6 +5,7 @@
 #include "Document/LayerLayout.h"
 #include "Document/CanvasGeometry.h"
 #include "Document/LayerTransactions.h"
+#include "Document/VideoSourceFramePlan.h"
 #include "iiSharedCanvas/Export.h"
 
 #include <cstddef>
@@ -247,6 +248,11 @@ public:
     // Frame rate and frame count change together as one validated command.
     // Existing frames, motion keys and audio clips are never silently trimmed.
     DocumentHistoryResult setTimeline(Timeline timeline, std::string_view label = "Document timing");
+    // Publish a detached frame plan as one undo entry. The plan is borrowed
+    // for this call; stale source/timing, locks, invalid data, allocation,
+    // persistence and history-budget failures leave document and history intact.
+    DocumentHistoryResult applyVideoSourceFrames(const VideoSourceFrameEditPlan &plan,
+        std::string_view label = "Edit video frames");
     // Publishes all selection and layer relationships as one budgeted command.
     DocumentHistoryResult setSelectionLayerRelations(SelectionLayerRelations relations,
         std::string_view label = "Selection and layer relationships");

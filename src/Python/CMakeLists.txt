@@ -40,6 +40,14 @@ install(FILES ProjectedStrokeBridge.h CanvasControlBridge.h DESTINATION ${CMAKE_
 if(BUILD_TESTING)
     find_package(Python3 3.9 COMPONENTS Interpreter QUIET)
     if(Python3_Interpreter_FOUND)
+        add_executable(iiSharedCanvasNativeVideoSourceFrameFixture ../../tests/VideoSourceFrameFixture.cpp)
+        target_link_libraries(iiSharedCanvasNativeVideoSourceFrameFixture PRIVATE iiSharedCanvas::Native)
+        add_test(NAME iiSharedCanvas.Native.VideoSourceFramePython
+            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/VideoSourceFramePythonTest.py"
+                    "$<TARGET_FILE:iiSharedCanvasPython>" "${CMAKE_CURRENT_SOURCE_DIR}"
+                    "$<TARGET_FILE:iiSharedCanvasNativeVideoSourceFrameFixture>")
+        set_tests_properties(iiSharedCanvas.Native.VideoSourceFramePython PROPERTIES TIMEOUT 120
+            ENVIRONMENT_MODIFICATION "DYLD_LIBRARY_PATH=unset:;DYLD_FALLBACK_LIBRARY_PATH=unset:;DYLD_FRAMEWORK_PATH=unset:;LD_LIBRARY_PATH=unset:")
         if(TARGET iiSharedCanvasGui)
             add_test(NAME iiSharedCanvas.Native.CanvasGuiPython
                 COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/CanvasGuiPythonTest.py"
@@ -78,6 +86,11 @@ if(BUILD_TESTING)
             COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/SelectionLayerRelationsPythonTest.py"
                     "$<TARGET_FILE:iiSharedCanvasPython>" "${CMAKE_CURRENT_SOURCE_DIR}")
         set_tests_properties(iiSharedCanvas.Native.SelectionLayerRelationsPython PROPERTIES TIMEOUT 120
+            ENVIRONMENT_MODIFICATION "DYLD_LIBRARY_PATH=unset:;DYLD_FALLBACK_LIBRARY_PATH=unset:;DYLD_FRAMEWORK_PATH=unset:;LD_LIBRARY_PATH=unset:")
+        add_test(NAME iiSharedCanvas.Native.LayerGroupMaskPython
+            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/LayerGroupMaskPythonTest.py"
+                    "$<TARGET_FILE:iiSharedCanvasPython>" "${CMAKE_CURRENT_SOURCE_DIR}")
+        set_tests_properties(iiSharedCanvas.Native.LayerGroupMaskPython PROPERTIES TIMEOUT 120
             ENVIRONMENT_MODIFICATION "DYLD_LIBRARY_PATH=unset:;DYLD_FALLBACK_LIBRARY_PATH=unset:;DYLD_FRAMEWORK_PATH=unset:;LD_LIBRARY_PATH=unset:")
         add_test(NAME iiSharedCanvas.Native.DocumentAssetControlPython
             COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/DocumentAssetControlPythonTest.py"

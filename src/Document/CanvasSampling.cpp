@@ -53,6 +53,12 @@ std::optional<FrameIndex> videoFrameIndexAt(
     if (end > asset->frames.size() || layer.playback.sourceInFrame >= end) { return {}; }
     const FrameIndex count = end - layer.playback.sourceInFrame;
     const FrameIndex elapsed = frame - (range ? range->firstFrame : 0);
+    if (!layer.playback.frameMap.empty()) {
+        if (elapsed >= layer.playback.frameMap.size()) return {};
+        const auto mapped=layer.playback.frameMap[elapsed];
+        if (!mapped || *mapped<layer.playback.sourceInFrame || *mapped>=end) return {};
+        return mapped;
+    }
     const std::uint64_t numerator = std::uint64_t(asset->frameRate.numerator) * document.timeline.frameRate.denominator;
     const std::uint64_t denominator = std::uint64_t(asset->frameRate.denominator) * document.timeline.frameRate.numerator;
     const auto ticks = product(numerator, elapsed);

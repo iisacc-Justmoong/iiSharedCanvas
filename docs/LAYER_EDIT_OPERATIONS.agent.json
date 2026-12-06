@@ -10,7 +10,7 @@
   },
   "source": {
     "path": "docs/LAYER_EDIT_OPERATIONS.md",
-    "sha256": "e3e050b8276f8a3d6104b282b43e7a1480d420790bc8565c92ba206a1a691493",
+    "sha256": "78e013d0cdc5e934e711b3dca8396e1b557c1bc3359720b9ab36bffb100eb456",
     "bytes": 4895,
     "line_count": 66,
     "encoding": "utf-8",
@@ -43,7 +43,7 @@
       "kind": "paragraph",
       "start_line": 3,
       "end_line": 3,
-      "raw": "상태: 네이티브 C++와 Python에서 제공하는 계약이다. 현재 저장 형식은 IISC 1.29, 패키지 ABI는 0.40이다.\n"
+      "raw": "상태: 네이티브 C++와 Python에서 제공하는 계약이다. 현재 저장 형식은 IISC 1.31, 패키지 ABI는 0.41이다.\n"
     },
     {
       "id": "b000004",

@@ -75,6 +75,9 @@ struct SerializationLimits {
     std::uint64_t maximumTimelineProjectBytes = 64ULL * 1024 * 1024;
     std::uint64_t maximumTimelineMediaBytes = 1024ULL * 1024 * 1024;
     std::uint32_t maximumTimelineMediaAssets = 65536;
+    // Explicit document-frame references across all video layers; checked
+    // before allocating the decoded mapping or writing the encoded payload.
+    std::uint64_t maximumTotalVideoFrameMappings = 16ULL * 1024ULL * 1024ULL;
 };
 
 enum class IiscErrorCode {

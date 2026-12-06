@@ -15,6 +15,7 @@
 #include "Document/LinkedAssetResolver.h"
 #include "Document/LastEditToggle.h"
 #include "Document/CanvasSampling.h"
+#include "Document/VideoSourceFramePlan.h"
 #include "Bitmap/BitmapEditor.h"
 #include "Bitmap/ChunkedBitmapEditor.h"
 #include "Bitmap/BitmapProcessing.h"

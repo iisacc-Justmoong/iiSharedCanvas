@@ -2,11 +2,30 @@
 #include "Document/Document.h"
 #include "Bitmap/TiledMask.h"
 #include <algorithm>
+#include <cmath>
 #include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 
 namespace iiSharedCanvas {
+namespace {
+// No caller-owned mutable wrapper is retained when a mask enters a tree.
+bool validGroupMask(const std::optional<LayerGroupMask> &mask)
+{
+    return !mask || (mask->coverage && bool(*mask->coverage) && std::isfinite(mask->density) &&
+                     mask->density >= 0 && mask->density <= 1);
+}
+void detachGroupMask(std::optional<LayerGroupMask> &mask)
+{
+    if (mask) mask->coverage=std::make_shared<const TiledMask>(*mask->coverage);
+}
+}
+bool LayerGroupMask::operator==(const LayerGroupMask &other) const
+{
+    return enabled==other.enabled && inverted==other.inverted && density==other.density &&
+           bool(coverage)==bool(other.coverage) &&
+           (!coverage || coverage==other.coverage || coverage->equivalent(*other.coverage));
+}
 bool NamedSelectionChannel::operator==(const NamedSelectionChannel &other) const
 {
     return id == other.id && name == other.name && bool(mask) == bool(other.mask) &&
@@ -53,13 +72,15 @@ const LayerGroup *LayerGroupTree::find(std::string_view id) const noexcept
 bool LayerGroupTree::insert(LayerGroup group)
 {
     if (group.id.empty() || find(group.id) || (!group.parentId.empty() && !find(group.parentId)) ||
-        (group.mode!=LayerGroupMode::PassThrough && group.mode!=LayerGroupMode::Isolated)) return false;
+        (group.mode!=LayerGroupMode::PassThrough && group.mode!=LayerGroupMode::Isolated) || !validGroupMask(group.mask)) return false;
+    detachGroupMask(group.mask);
     if (!index_) index_=std::make_shared<GroupIndex>();
     else if (index_.use_count()!=1) index_=std::make_shared<GroupIndex>(*index_);
     auto [entry,inserted]=index_->emplace(group.id,groups_.size());
     if (!inserted) return false;
     try { groups_.push_back(std::move(group)); }
     catch (...) { index_->erase(entry); throw; }
+    if (!groups_.back().emptyAboveLayerId.empty()) ++anchorCount_;
     return true;
 }
 bool LayerGroupTree::erase(std::string_view id)
@@ -71,6 +92,7 @@ bool LayerGroupTree::erase(std::string_view id)
     const auto position=at->second;
     if (index_.use_count()!=1) index_=std::make_shared<GroupIndex>(*index_);
     at=index_->find(id);
+    if (!groups_[position].emptyAboveLayerId.empty()) --anchorCount_;
     groups_.erase(groups_.begin()+static_cast<std::ptrdiff_t>(position)); index_->erase(at);
     for (auto i=position;i<groups_.size();++i) index_->find(groups_[i].id)->second=i;
     return true;
@@ -97,7 +119,11 @@ bool LayerGroupTree::setParent(std::string_view id, std::string parent)
     if (!index_) return false;
     const auto at=index_->find(id);
     if (at==index_->end() || (!parent.empty() && (!find(parent) || descendsFrom(parent,id)))) return false;
-    groups_[at->second].parentId=std::move(parent); return true;
+    auto &group=groups_[at->second];
+    if (!group.emptyAboveLayerId.empty() && groupOf(group.emptyAboveLayerId)!=parent) {
+        group.emptyAboveLayerId.clear(); --anchorCount_;
+    }
+    group.parentId=std::move(parent); return true;
 }
 bool LayerGroupTree::setMode(std::string_view id, LayerGroupMode mode)
 {
@@ -112,14 +138,39 @@ bool LayerGroupTree::setVisible(std::string_view id, bool visible)
     const auto at=index_->find(id);
     if (at==index_->end()) return false; groups_[at->second].visible=visible; return true;
 }
+bool LayerGroupTree::setMask(std::string_view id, std::optional<LayerGroupMask> mask)
+{
+    if (!index_ || !validGroupMask(mask)) return false;
+    const auto at=index_->find(id);
+    if (at==index_->end()) return false;
+    detachGroupMask(mask);
+    groups_[at->second].mask=std::move(mask); return true;
+}
+bool LayerGroupTree::setEmptyGroupAnchor(std::string_view id, std::string layer)
+{
+    if (!index_) return false;
+    const auto at=index_->find(id);
+    if (at==index_->end()) return false;
+    auto &anchor=groups_[at->second].emptyAboveLayerId;
+    if (anchor.empty() && !layer.empty()) ++anchorCount_;
+    if (!anchor.empty() && layer.empty()) --anchorCount_;
+    anchor=std::move(layer);
+    return true;
+}
 bool LayerGroupTree::assign(std::string layer, std::string group)
 {
     if (layer.empty() || (!group.empty() && !find(group))) return false;
     const auto at=std::lower_bound(memberships_.begin(),memberships_.end(),layer,
         [](const auto &m,const auto &id){return m.layerId<id;});
     if (at!=memberships_.end() && at->layerId==layer) {
-        if (group.empty()) memberships_.erase(at); else at->groupId=std::move(group);
-    } else if (!group.empty()) memberships_.insert(at,{std::move(layer),std::move(group)});
+        if (group.empty()) memberships_.erase(at); else at->groupId=group;
+    } else if (!group.empty()) memberships_.insert(at,{layer,group});
+    // Only clear anchors after the membership operation succeeds, so an
+    // allocation failure cannot leave a partially changed detached tree.
+    if (anchorCount_) for (auto &candidate:groups_)
+        if (candidate.emptyAboveLayerId==layer && candidate.parentId!=group) {
+            candidate.emptyAboveLayerId.clear(); --anchorCount_;
+        }
     return true;
 }
 std::string_view LayerGroupTree::groupOf(std::string_view layer) const noexcept
@@ -229,6 +280,8 @@ bool SelectionLayerRelations::empty() const noexcept
 }
 void SelectionLayerRelations::removeLayer(std::string_view id)
 {
+    for (const auto &group:groups.groups())
+        if (group.emptyAboveLayerId==id) groups.setEmptyGroupAnchor(group.id,{});
     groups.assign(std::string(id),{});
     locks.setLayer(std::string(id),LayerLock::None);
     links.removeLayer(id);
@@ -236,11 +289,15 @@ void SelectionLayerRelations::removeLayer(std::string_view id)
 void SelectionLayerRelations::renameLayer(std::string_view from,std::string to)
 {
     const std::string group(groups.groupOf(from));
+    std::vector<std::string> anchored;
+    for (const auto &item:groups.groups())
+        if (item.emptyAboveLayerId==from) anchored.push_back(item.id);
     LayerLock lock=LayerLock::None;
     for (const auto &entry:locks.layers()) if (entry.id==from) { lock=entry.flags; break; }
     const auto existing=links.edges();
     removeLayer(from);
     if (!group.empty()) groups.assign(to,group);
+    for (const auto &id:anchored) groups.setEmptyGroupAnchor(id,to);
     if (lock!=LayerLock::None) locks.setLayer(to,lock);
     for (const auto &edge:existing)
         if (edge.first==from || edge.second==from)
@@ -260,11 +317,16 @@ std::string SelectionLayerRelations::validate(const Document &document) const
     groupIds.reserve(groups.groups().size());
     for (std::size_t i=0;i<groups.groups().size();++i) {
         const auto &group=groups.groups()[i];
+        if (!validGroupMask(group.mask)) return "invalid group mask";
         if (group.id.empty() || layerIds.contains(group.id) || !groupIds.emplace(group.id,i).second)
             return "group and layer IDs must be unique and differ";
     }
     for (const auto &membership:groups.memberships())
         if (!layerIds.contains(membership.layerId) || !groupIds.contains(membership.groupId)) return "invalid group membership";
+    for (const auto &group:groups.groups())
+        if (!group.emptyAboveLayerId.empty() &&
+            (!layerIds.contains(group.emptyAboveLayerId) || groups.groupOf(group.emptyAboveLayerId)!=group.parentId))
+            return "empty group anchor must reference a same-parent layer";
     for (const auto &edge:links.edges())
         if (!layerIds.contains(edge.first) || !layerIds.contains(edge.second)) return "link references a missing layer";
     for (const auto &entry:locks.layers()) if (!layerIds.contains(entry.id)) return "lock references a missing layer";
