@@ -52,10 +52,15 @@ std::vector<std::uint8_t> encodeWorkingHeader(const Document &document,
 std::vector<std::uint8_t> encodeWorkingChunkDescriptor(
     std::string_view assetId, std::span<const CanvasOrigin> chunks, int chunkSize);
 
+// previousFormat supplies the saved version when the same live document is
+// borrowed as both current and previous during a metadata-only transaction.
+// The pointer is borrowed for this call and may be null when previous carries
+// its own pre-edit version. Unchanged asset payloads remain unmaterialized.
 RecordEncodeResult encodeDocumentRecords(const Document &document,
                                          const Document *previous,
                                          SerializationLimits limits, bool separateRasters = false,
-                                         std::string_view forceAsset = {});
+                                         std::string_view forceAsset = {},
+                                         const FormatVersion *previousFormat = nullptr);
 IiscDecodeResult decodeDocumentRecords(const std::vector<DocumentRecord> &records,
                                        SerializationLimits limits,
                                        const WorkingRasterReader &rasterReader = {});

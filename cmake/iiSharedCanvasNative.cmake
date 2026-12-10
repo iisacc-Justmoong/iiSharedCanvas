@@ -13,7 +13,8 @@ endif()
 add_library(iiSharedCanvasNative ${_iisc_native_type}
     src/Audio/AudioCodec.cpp src/Camera/CameraRaw.cpp
     src/Document/Document.cpp src/Document/DocumentEditor.cpp src/Document/DocumentHistory.cpp src/Document/DocumentInfoSnapshot.cpp src/Document/LastEditToggle.cpp src/Document/LinkedAssetResolver.cpp src/Document/SelectionLayerRelations.cpp src/Document/LayerQueryIndex.cpp src/Document/AssetHistorySnapshot_p.cpp src/Document/ArtboardEditor.cpp
-    src/Document/LayerAppearance.cpp src/Document/LayerTransactions.cpp src/Document/ShapeCombinationPlan.cpp src/Document/LayerLayout.cpp src/Document/LayerMaskOperations.cpp src/Document/LayerStyleStack.cpp src/Document/CanvasSampling.cpp src/Document/VideoSourceFramePlan.cpp src/Document/CanvasGeometry.cpp src/Document/TransparentBoundsScanner.cpp src/Document/CanvasContentBoundsQuery.cpp src/Document/DocumentCloneTransaction.cpp
+    src/Document/LayerAppearance.cpp src/Document/LayerTransactions.cpp src/Document/ShapeCombinationPlan.cpp src/Document/ShapeMerge.cpp src/Document/AlphaPathTrace.cpp src/Document/EmptyLayerCleanup.cpp src/Document/AppearanceBake.cpp src/Document/LayerLayout.cpp src/Document/LayerSliceLayout.cpp src/Document/LayerMaskOperations.cpp src/Document/LayerStyleStack.cpp src/Document/CanvasSampling.cpp src/Document/VideoSourceFramePlan.cpp src/Document/CanvasGeometry.cpp src/Document/TransparentBoundsScanner.cpp src/Document/CanvasContentBoundsQuery.cpp src/Document/DocumentCloneTransaction.cpp
+    third_party/clipper2/src/clipper.engine.cpp
     src/Bitmap/BitmapEditor.cpp src/Bitmap/ChunkedBitmapEditor.cpp src/Bitmap/BitmapEditJournal_p.cpp
     src/Bitmap/BitmapProcessing.cpp src/Bitmap/ReeditableRasterChange.cpp src/Bitmap/TiledMask.cpp src/Bitmap/TiledMaskEditor.cpp src/Bitmap/RasterProcessingTypes.cpp
     src/Bitmap/ChannelExchange.cpp src/Vector/VectorEditor.cpp src/Vector/SvgExport.cpp src/Vector/PdfExport.cpp src/Render/FrameRenderer.cpp src/Render/FrameComposite.cpp src/Render/LayerExchange.cpp src/Render/LayerRasterizationPass.cpp src/Render/LayerSliceBuilder.cpp src/Render/LayerStyleEvaluator.cpp src/Render/DocumentPreview.cpp src/Render/AsyncFrameRenderQueue.cpp
@@ -93,6 +94,7 @@ target_include_directories(iiSharedCanvasNative PUBLIC
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/iiSharedCanvas>)
 # Exact timeline algebra uses the pinned, header-only Boost standalone copy.
 target_include_directories(iiSharedCanvasNative PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/third_party/boost_multiprecision/include")
+target_include_directories(iiSharedCanvasNative SYSTEM PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/third_party/clipper2/include")
 target_compile_definitions(iiSharedCanvasNative PRIVATE BOOST_MP_STANDALONE=1)
 set_target_properties(iiSharedCanvasNative PROPERTIES EXPORT_NAME Native POSITION_INDEPENDENT_CODE ON WINDOWS_EXPORT_ALL_SYMBOLS ON
     CXX_EXTENSIONS OFF INTERFACE_IISHAREDCANVAS_ABI native VERSION ${PROJECT_VERSION}
@@ -188,6 +190,18 @@ if(BUILD_TESTING)
     add_executable(iiSharedCanvasNativeDocumentCommitTest tests/DocumentCommitTest.cpp)
     target_link_libraries(iiSharedCanvasNativeDocumentCommitTest PRIVATE iiSharedCanvas::Native)
     add_test(NAME iiSharedCanvas.Native.DocumentCommit COMMAND iiSharedCanvasNativeDocumentCommitTest)
+    add_executable(iiSharedCanvasNativeDocumentCountTest tests/DocumentCountTest.cpp)
+    target_link_libraries(iiSharedCanvasNativeDocumentCountTest PRIVATE iiSharedCanvas::Native)
+    target_compile_definitions(iiSharedCanvasNativeDocumentCountTest PRIVATE
+        IISHAREDCANVAS_TEST_OUTPUT_DIR="${_iisc_test_work}")
+    add_test(NAME iiSharedCanvas.Native.DocumentCount COMMAND iiSharedCanvasNativeDocumentCountTest)
+    set_tests_properties(iiSharedCanvas.Native.DocumentCount PROPERTIES TIMEOUT 180)
+    add_executable(iiSharedCanvasNativeDocumentNotesTest tests/DocumentNotesTest.cpp)
+    target_link_libraries(iiSharedCanvasNativeDocumentNotesTest PRIVATE iiSharedCanvas::Native)
+    target_compile_definitions(iiSharedCanvasNativeDocumentNotesTest PRIVATE
+        IISHAREDCANVAS_TEST_OUTPUT_DIR="${_iisc_test_work}")
+    add_test(NAME iiSharedCanvas.Native.DocumentNotes COMMAND iiSharedCanvasNativeDocumentNotesTest)
+    set_tests_properties(iiSharedCanvas.Native.DocumentNotes PROPERTIES TIMEOUT 180)
     add_executable(iiSharedCanvasNativePsdAspectTest tests/NativePsdPixelAspect.cpp)
     target_link_libraries(iiSharedCanvasNativePsdAspectTest PRIVATE iiSharedCanvas::Native)
     add_test(NAME iiSharedCanvas.Native.PsdPixelAspect COMMAND iiSharedCanvasNativePsdAspectTest)
@@ -207,7 +221,7 @@ if(BUILD_TESTING)
     set_tests_properties(iiSharedCanvas.Native.Contracts PROPERTIES TIMEOUT 60)
     find_package(iiJson 0.1 CONFIG REQUIRED)
     find_package(Threads REQUIRED)
-    foreach(_case VideoSourceFramePlan SequenceOperations SequencePersistenceRich SequenceRasterFlatten TimelineSequencePlanning TimelineFrameMatching OpticalFlow ChannelExchange CanvasOperations LayerEditing LayerContentOperations SelectionLayerRelations LayerGroupMask DocumentAssetControl DocumentLinkedCanvasAllocation FiniteChunkRaster ArtboardRegion AudioPreviewNative CameraRaw NativeIiscUpgrade NativeAsyncFrameRender NativeSvgExport NativePdfExport NativeTimelineXmlWriter NativeTimelineInterchange NativeVideoFrameDecoder NativeVideoFrameEncoder BitmapEditor ProjectedStroke BitmapInput BitmapWetBrush BitmapClock BitmapHistory BitmapHistoryPublication BitmapHistoryPublicationAllocation BitmapHistoryAllocation InteractiveStroke StrokeCompositeBatch BitmapPixelPreview BitmapFileRegion WorkingFileTiles WorkingSnapshotAllocation WorkingFileReopenAllocation LayerFileEdit DocumentHistory DocumentHistoryAllocation DocumentHistoryPreview DocumentHistoryPreviewAllocation DocumentStagedPixelPreview DocumentStagedPixelPreviewAllocation DocumentStagedPixelPreview8K BitmapProcessing SelectionGeometry TiledMask TiledMaskEditor GradientRaster MagneticPath CanvasReframe CanvasMedia DocumentAudio DocumentEditor
+    foreach(_case LayerBasedSlice LayerSliceLayout VideoSourceFramePlan SequenceOperations SequencePersistenceRich SequenceRasterFlatten TimelineSequencePlanning TimelineFrameMatching TimelineNestedFrameMatching OpticalFlow ChannelExchange CanvasOperations LayerEditing LayerReverse TextLayer LayerContentOperations SelectionLayerRelations LayerGroupMask GroupVectorMask DocumentAssetControl DocumentLinkedCanvasAllocation FiniteChunkRaster ArtboardRegion AudioPreviewNative CameraRaw NativeIiscUpgrade NativeAsyncFrameRender NativeSvgExport NativePdfExport NativeTimelineXmlWriter NativeTimelineInterchange NativeVideoFrameDecoder NativeVideoFrameEncoder BitmapEditor ProjectedStroke BitmapInput BitmapWetBrush BitmapClock BitmapHistory BitmapHistoryPublication BitmapHistoryPublicationAllocation BitmapHistoryAllocation InteractiveStroke StrokeCompositeBatch BitmapPixelPreview BitmapFileRegion WorkingFileTiles WorkingSnapshotAllocation WorkingFileReopenAllocation LayerFileEdit LayerVersionMediaPreservation DocumentHistory DocumentHistoryAllocation DocumentHistoryPreview DocumentHistoryPreviewAllocation DocumentStagedPixelPreview DocumentStagedPixelPreviewAllocation DocumentStagedPixelPreview8K BitmapProcessing SelectionGeometry TiledMask TiledMaskEditor GradientRaster MagneticPath CanvasReframe CanvasMedia DocumentAudio DocumentEditor
             DocumentModel DocumentLayerHistory DocumentAssetLayerHistory DocumentAssetLayerHistoryAllocation DocumentStrokeHistory DocumentStrokeHistoryAllocation DocumentGrowingStroke DocumentGrowingStrokeAllocation DocumentGrowingStroke8K DocumentCompoundHistory DocumentCompoundHistoryAllocation FrameRenderer FrameCompositionReuse FrameOverlayRender FrameOverlayRender8K FrameOverlayRenderManyChunks FrameOverlayFile IiscCodec LayerCompositing MaskStack MaskRegion MaskRegionFile8K LayerStructureFile RasterSampling
             StableDiffusionGenerationParameters StableDiffusionMetadata TimelineEditor TimelineProject Validation VectorEditor)
         add_executable(iiSharedCanvasNative${_case}Test "tests/${_case}Test.cpp")
@@ -399,11 +413,13 @@ install(TARGETS iiSharedCanvasNative EXPORT iiSharedCanvasNativeTargets
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} FRAMEWORK DESTINATION ${CMAKE_INSTALL_LIBDIR})
 install(FILES third_party/boost_multiprecision/LICENSE third_party/boost_multiprecision/UPSTREAM.md
     DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/iiSharedCanvas/boost_multiprecision)
+install(FILES third_party/clipper2/LICENSE
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/iiSharedCanvas/clipper2)
 install(FILES src/iiSharedCanvasNative.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/iiSharedCanvas)
 install(FILES src/iiSharedCanvasNative.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/iiSharedCanvas RENAME iiSharedCanvasCore.h)
 install(FILES src/iiSharedCanvasNative.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/iiSharedCanvas RENAME iiSharedCanvas.h)
-set(_native_headers Audio/AudioCodec.h Camera/CameraRaw.h Document/Document.h Document/DocumentEditor.h Document/DocumentHistory.h Document/DocumentInfoSnapshot.h Document/LastEditToggle.h Document/LinkedAssetResolver.h Document/SelectionLayerRelations.h Document/LayerQueryIndex.h Document/Attribution.h
-    Document/CanvasSampling.h Document/VideoSourceFramePlan.h Document/CanvasOperations.h Document/CanvasGeometry.h Document/TransparentBoundsScanner.h Document/CanvasContentBoundsQuery.h Document/DocumentCloneTransaction.h Document/LayerTransactions.h Document/ShapeCombinationPlan.h Document/LayerLayout.h Document/LayerAppearance.h Document/LayerMaskOperations.h Document/LayerStyleStack.h
+set(_native_headers Audio/AudioCodec.h Camera/CameraRaw.h Document/Document.h Document/DocumentNote.h Document/DocumentCount.h Document/ColorEncoding.h Document/DocumentEditor.h Document/DocumentHistory.h Document/DocumentInfoSnapshot.h Document/LastEditToggle.h Document/LinkedAssetResolver.h Document/SelectionLayerRelations.h Document/LayerQueryIndex.h Document/Attribution.h
+    Document/CanvasSampling.h Document/VideoSourceFramePlan.h Document/CanvasOperations.h Document/CanvasGeometry.h Document/TransparentBoundsScanner.h Document/CanvasContentBoundsQuery.h Document/DocumentCloneTransaction.h Document/LayerTransactions.h Document/ShapeCombinationPlan.h Document/ShapeMerge.h Document/AlphaPathTrace.h Document/EmptyLayerCleanup.h Document/AppearanceBake.h Document/LayerLayout.h Document/LayerSliceLayout.h Document/LayerAppearance.h Document/LayerMaskOperations.h Document/LayerStyleStack.h
     Bitmap/BitmapEdit.h Bitmap/BitmapEditor.h Bitmap/ChunkedBitmapEditor.h Bitmap/BitmapProcessing.h Bitmap/ChannelExchange.h Bitmap/ReeditableRasterChange.h Bitmap/TiledMask.h Bitmap/TiledMaskEditor.h Bitmap/RasterProcessingTypes.h
     Vector/VectorEditor.h Vector/SvgExport.h Vector/PdfExport.h Render/FrameRenderer.h Render/FrameComposite.h Render/LayerExchange.h Render/LayerRasterizationPass.h Render/LayerSliceBuilder.h Render/LayerStyleEvaluator.h Render/AsyncFrameRenderQueue.h Render/DocumentPreview.h Serialization/IiscCodec.h
     Timeline/TimelineEditor.h Timeline/TimelineProject.h Timeline/SequencePlanning.h Timeline/FrameMatching.h Timeline/SequenceRasterFlatten.h Timeline/TimelineInterchange.h Video/VideoFrameDecoder.h Video/VideoFrameEncoder.h Video/OpticalFlow.h Validation/Validation.h

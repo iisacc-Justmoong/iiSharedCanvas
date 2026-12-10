@@ -6,6 +6,8 @@
 #include <iiImageCodec/ImageCodec.h>
 #include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <limits>
 
 namespace iiSharedCanvas {
 namespace {
@@ -34,7 +36,10 @@ BitmapImportResult decodeBitmap(std::span<const std::uint8_t> bytes,const Bitmap
     if(!decoded->metadata.icc_profile.empty()&&!media_detail::isSrgbProfile(decoded->metadata.icc_profile)){decoded=ii::image::to_srgb(std::move(*decoded),bounds(options.limits));if(!decoded){result.text.clear();result.result=failure(decoded.error());return result;}}
     result.asset.id=options.assetId;auto& raster=result.asset.pixels;raster.width=int(decoded->width);raster.height=int(decoded->height);raster.pixels.resize(std::size_t(raster.width)*raster.height);
     for(std::size_t i=0;i<raster.pixels.size();++i){auto* p=decoded->rgba.data()+4*i;raster.pixels[i]=(std::uint32_t(p[3])<<24)|(std::uint32_t(p[0])<<16)|(std::uint32_t(p[1])<<8)|p[2];}
-    if(decoded->metadata.dots_per_meter_x||decoded->metadata.dots_per_meter_y)result.result.warnings.emplace_back("Print resolution is not retained by the canvas pixel model");
+    if(decoded->metadata.dots_per_meter_y)result.pixelsPerInch=decoded->metadata.dots_per_meter_y*.0254;
+    if(decoded->metadata.dots_per_meter_x && decoded->metadata.dots_per_meter_y &&
+       decoded->metadata.dots_per_meter_x!=decoded->metadata.dots_per_meter_y)
+        result.result.warnings.emplace_back("Horizontal print resolution differs and is not retained");
     return result;
 }
 BitmapImportResult importBitmap(const std::string& path,const BitmapImportOptions& options){auto bytes=media_detail::readFile(path,options.limits);if(!bytes.ok()){BitmapImportResult result;result.result=std::move(bytes.result);return result;}return decodeBitmap(bytes.bytes,options);}
@@ -42,16 +47,29 @@ MediaBytesResult encodeBitmap(const RasterLayer& raster,const BitmapExportOption
     auto valid=media_detail::checkRaster(raster,options.limits);if(!valid.ok())return {{},std::move(valid)};
     if(options.quality < -1 || options.quality > 100)return {{},media_detail::error(MediaIoCode::InvalidArgument,"Bitmap quality must be -1 or between 0 and 100")};
     const auto requestedFormat=format(options.format);
+    std::optional<std::uint32_t> density;
+    if(options.pixelsPerInch) {
+        const auto value=std::round(*options.pixelsPerInch/.0254);
+        if(!std::isfinite(value) || value<1 || value>double(std::numeric_limits<std::uint32_t>::max()) ||
+           (requestedFormat==ii::image::Format::jpeg && *options.pixelsPerInch>65535))
+            return {{},media_detail::error(MediaIoCode::InvalidArgument,"Print resolution cannot be represented by the bitmap encoder")};
+        density=std::uint32_t(value);
+    }
     if(auto text=media_detail::validateTextEntries(options.text,requestedFormat==ii::image::Format::png);!text.ok())return {{},std::move(text)};
     if(normalized(options.format)=="qoi"){
         if(!options.extendedCodecs)return {{},media_detail::error(MediaIoCode::UnsupportedFormat,"QOI extended codec is disabled")};
-        return media_detail::encodeQoi(raster,options);
+        auto result=media_detail::encodeQoi(raster,options);
+        if(result.ok() && density)result.result.warnings.emplace_back("QOI cannot retain print resolution");
+        return result;
     }
     ii::image::Image image;image.width=std::uint32_t(raster.width);image.height=std::uint32_t(raster.height);image.rgba.resize(raster.pixels.size()*4);image.metadata.icc_profile.assign(media_detail::srgbProfile().begin(),media_detail::srgbProfile().end());
+    if(density) image.metadata.dots_per_meter_x=image.metadata.dots_per_meter_y=*density;
     for(std::size_t i=0;i<raster.pixels.size();++i){auto* p=image.rgba.data()+4*i;const auto c=raster.pixels[i];p[0]=std::uint8_t(c>>16);p[1]=std::uint8_t(c>>8);p[2]=std::uint8_t(c);p[3]=std::uint8_t(c>>24);}
     auto encoded=ii::image::encode(image.view(),requestedFormat,{.quality=options.quality<0?90:options.quality,.matte_rgb=options.matteArgb&0xffffff},bounds(options.limits));if(!encoded)return {{},failure(encoded.error())};
     if(requestedFormat==ii::image::Format::png)return media_detail::writePngText(std::move(*encoded),options.text,options.limits.maxOutputBytes);
     MediaBytesResult result{std::move(*encoded),{}};
+    if(density && requestedFormat!=ii::image::Format::jpeg && requestedFormat!=ii::image::Format::tiff)
+        result.result.warnings.emplace_back("The selected bitmap format cannot retain print resolution");
     if(!options.text.empty())result.result.warnings.emplace_back("text metadata retention is only guaranteed for PNG");
     if(requestedFormat==ii::image::Format::jpeg&&std::any_of(raster.pixels.begin(),raster.pixels.end(),[](auto pixel){return (pixel>>24)!=255;}))result.result.warnings.emplace_back("alpha composited onto matte for the selected bitmap format");
     return result;
@@ -64,6 +82,7 @@ MediaIoResult exportBitmapFrame(const Document& document,FrameIndex frame,const 
     auto rendered=document.pixelAspectRatio.numerator==document.pixelAspectRatio.denominator
         ? renderFrame(document,frame) : renderDisplayFrame(document,frame,RasterSampling::Smooth,budget);
     if(!rendered.ok())return media_detail::error(MediaIoCode::InvalidData,rendered.message);
-    return exportBitmap(rendered.pixels,path,options);
+    auto output=options;if(!output.pixelsPerInch)output.pixelsPerInch=document.pixelsPerInch;
+    return exportBitmap(rendered.pixels,path,output);
 }
 }

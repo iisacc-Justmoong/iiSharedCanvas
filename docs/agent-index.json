@@ -35,7 +35,7 @@
       "document_id": "urn:iisacc:document:7d20e20504abac33fdc1842f536e63f711ed98e60ec60f3f33fb7bd052b1c8e5",
       "source": "README.md",
       "agent_json": "docs/Entrypoints/README.agent.json",
-      "source_sha256": "e16e9735248e3bfa0fe9355a0fdea251ca0f7b61404f3b59987814480efc88b5",
+      "source_sha256": "b04eb37d1141d2b77b68ee71c4cb2aaa66b3916b5007bb49220386444e41ba1c",
       "role": "overview"
     },
     {
@@ -49,7 +49,7 @@
       "document_id": "urn:iisacc:document:5cd3b373b11beca00ae7744869bbb368e01a8fe4b8c5a1fc71b48ba3472b3490",
       "source": "docs/API.md",
       "agent_json": "docs/API.agent.json",
-      "source_sha256": "3b512751df066d1a0c511e89f868bb71e87fbbd3025b7647d2a205f23c8f8e5b",
+      "source_sha256": "7cd5cefe81c992fc8d2006b7ef1b51a2339889134e34f7a651e43118d1da4890",
       "role": "reference"
     },
     {
@@ -224,7 +224,7 @@
       "document_id": "urn:iisacc:document:dc9c8ff32fc0234bed5ade5967025330b117f6bb63677beef351dac30c586a82",
       "source": "docs/FORMAT.md",
       "agent_json": "docs/FORMAT.agent.json",
-      "source_sha256": "b817f2c97857905a577caca41e84a47c6ad1dc9e6aded25a1bc022812b2b4a49",
+      "source_sha256": "9cd5c8c28ccbdceabdd94afaf49f39a52fe0bf17a7cfb9ab42b3f5aa68bf6b2a",
       "role": "guide"
     },
     {
@@ -301,7 +301,7 @@
       "document_id": "urn:iisacc:document:f591098bcac8f7bc10b55b5dfd61f22d5c12abf976bd16b6965b44b202130617",
       "source": "docs/LAYER_FILE_EDITS.md",
       "agent_json": "docs/LAYER_FILE_EDITS.agent.json",
-      "source_sha256": "7d01bdd0678301896926e65f87345bdb097316fb0bf69fe49c7fb9bf9792a2ed",
+      "source_sha256": "beed874468edf6a938448aa89957877545c42a9a8fe7b932d4655aa45b565e8c",
       "role": "guide"
     },
     {
@@ -448,7 +448,7 @@
       "document_id": "urn:iisacc:document:fdedf11f6e46de99ce8c1fe21601571c07d89f201af7d6f8c4d5805bce78d27d",
       "source": "docs/README.md",
       "agent_json": "docs/README.agent.json",
-      "source_sha256": "626a1173dd834d93b4edc3842445c696fb25cdb1a9163b257b8c3d482e7ad8a4",
+      "source_sha256": "6d03c1edffdaea181ba6a913f3ca44d5f31e9d5197a0afb1077e96ee1a10f5a7",
       "role": "overview"
     },
     {
@@ -476,7 +476,7 @@
       "document_id": "urn:iisacc:document:cf5dbf86d9b6deb9da0a1ba11a346adcea55e4094ad860d9fd53e8bebf9acd99",
       "source": "docs/SEQUENCE_OPERATIONS.md",
       "agent_json": "docs/SEQUENCE_OPERATIONS.agent.json",
-      "source_sha256": "1b9e0b0c8028214dbcc1b4da4c236e1aabe4711d2caea848d88fbdfd44ee2227",
+      "source_sha256": "131e54722de4853c705561b261c1f880cdd05be53c5af5524ae71eed5f360119",
       "role": "guide"
     },
     {
@@ -588,7 +588,7 @@
       "document_id": "urn:iisacc:document:d252991be0afab36ba535cc499b236413a134ceefcf84969b42a74d064c4c776",
       "source": "docs/LayerGroupMasks.md",
       "agent_json": "docs/LayerGroupMasks.agent.json",
-      "source_sha256": "87da24a3ed84912104c76f382fa3e26d6e4dcc264f708481cb0959557bde9af4",
+      "source_sha256": "4c505546ca0293a1699cb3600c9af20c1ebf359bc1a3fe23cdd3dbca7713d355",
       "role": "guide"
     },
     {
@@ -596,6 +596,13 @@
       "source": "docs/VIDEO_SOURCE_FRAME_EDITS.md",
       "agent_json": "docs/VIDEO_SOURCE_FRAME_EDITS.agent.json",
       "source_sha256": "e2c955cdf0d4b275618fb9ad53fcf10943e7730b10df3434a4212b1e686a1bed",
+      "role": "guide"
+    },
+    {
+      "document_id": "urn:iisacc:document:1a7c3aec5b675691dc9e4a3328174618015e660b85362ccc722105c7eaad7771",
+      "source": "docs/LAYER_BASED_SLICES.md",
+      "agent_json": "docs/LAYER_BASED_SLICES.agent.json",
+      "source_sha256": "974521ddca6153a0541f24c546d8825735f9b513216266426567f369e1d481d6",
       "role": "guide"
     }
   ],

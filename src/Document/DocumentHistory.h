@@ -5,6 +5,7 @@
 #include "Document/LayerLayout.h"
 #include "Document/CanvasGeometry.h"
 #include "Document/LayerTransactions.h"
+#include "Document/AppearanceBake.h"
 #include "Document/VideoSourceFramePlan.h"
 #include "iiSharedCanvas/Export.h"
 
@@ -142,6 +143,22 @@ public:
     DocumentHistoryResult replaceLayerFrameRaster(std::string_view layerId, FrameIndex frame,
         const RasterLayer &expectedSource, RasterAsset content, std::uint64_t expectedRevision,
         std::string_view label = "Apply image");
+    // Atomically replace an existing raster's preview and optional immutable
+    // 3D archive. The ID must already exist; expectedRevision is the observed
+    // authorship revision. Both snapshots count against history and bitmap
+    // input budgets. Locks, stale revisions, invalid values or persistence
+    // failures leave the document and both history branches unchanged.
+    // The caller owns synchronization and guarantees that the archive and
+    // pixels describe the same scene; the SDK treats archive bytes as opaque.
+    DocumentHistoryResult replaceScene3DRaster(RasterAsset content, std::uint64_t expectedRevision,
+        std::string_view label = "Edit 3D layer");
+    // Commit a detached set of native-color rasters and its document encoding
+    // as one undoable change. Both versions, profile bytes and channel buffers
+    // count toward the history budget. The source revision, exact asset values,
+    // shared-layer locks and persistence are checked before publication.
+    DocumentHistoryResult replaceColorRasters(std::optional<DocumentColorEncoding> encoding,
+        std::vector<RasterAsset> rasters, std::uint64_t expectedRevision,
+        std::string_view label = "Change color mode");
     // Atomically publish a complete sequence project and its owned source media.
     // Incoming new bytes are copied before publication; existing immutable
     // payloads may be reused. The owner and this history must outlive the call.
@@ -220,6 +237,11 @@ public:
     // document group/clipping validation are checked before publication.
     DocumentHistoryResult applyLayerOrder(std::span<const std::string> order,
         std::string_view label = "Arrange layers");
+    // Publish a planner's order and optional empty-group anchors atomically.
+    // Only stacking and anchor fields may change; locks, validation, history
+    // budget and stale-state checks apply to the complete owner-thread edit.
+    DocumentHistoryResult applyLayerArrangement(LayerArrangementResult plan,
+        std::string_view label = "Arrange layers");
     // Apply caller-computed world-space displacements as a single history entry.
     // A locked, missing, duplicate or non-finite member rejects the entire edit.
     DocumentHistoryResult translateLayers(std::span<const LayerOffset> offsets,
@@ -229,6 +251,16 @@ public:
     // allocation and durable-write failures leave both document and cursor intact.
     DocumentHistoryResult applyLayerTransaction(LayerTransactionPlan plan,
         std::string_view label = "Layer transaction");
+    // Render and publish all eligible masks or styles as one reversible edit.
+    // Prefix and every work limit are explicit caller-owned inputs; locked
+    // layers are retained. A failed plan, conflict or budget check publishes
+    // nothing. This object and its bound document remain owner-thread only.
+    DocumentHistoryResult bakeLayerAppearance(AppearanceBakeKind,const AppearanceBakeLimits&,
+        std::string assetPrefix,std::string_view label = "Flatten layer appearance");
+    // Publish an already prepared owner-thread result with the same conflict,
+    // lock, history and persistence guarantees as bakeLayerAppearance.
+    DocumentHistoryResult applyAppearanceBake(AppearanceBakeResult,std::string assetPrefix,
+        std::string_view label = "Flatten layer appearance");
     // Publish a non-destructive canvas resize or crop as one reversible edit.
     // Source revision, transform locks, coordinate bounds and history budgets
     // are checked before any memory or file state is committed.
@@ -241,6 +273,27 @@ public:
     // Preserve the exact positive rational as one reversible document edit.
     DocumentHistoryResult setPixelAspectRatio(DocumentPixelAspectRatio ratio,
         std::string_view label = "Pixel aspect ratio");
+    // Set or clear authored pixels per inch as one durable undoable metadata
+    // edit. Unknown resolution is represented by nullopt, never inferred.
+    DocumentHistoryResult setPixelsPerInch(std::optional<double> resolution,
+        std::string_view label = "Physical resolution");
+    // Set an independent document measurement calibration; null restores the
+    // default pixel scale. Validation, history limits and conflicts are atomic.
+    DocumentHistoryResult setMeasurementScale(std::optional<DocumentMeasurementScale>,
+        std::string_view label = "Measurement scale");
+    // Publish a detached ordered note set as one reversible document edit.
+    // The bound owner must outlive this coordinator and serialize all edits;
+    // stale state, invalid values or exceeded history limits publish nothing.
+    DocumentHistoryResult setDocumentNotes(std::vector<DocumentNote>,
+        std::string_view label = "Document notes");
+    // Replace the complete owned count collection as one atomic, budgeted and
+    // reversible edit. The document owner serializes access and outlives history.
+    DocumentHistoryResult setDocumentCountGroups(std::vector<DocumentCountGroup>,
+        std::string_view label = "Document counts");
+    // Refer to an existing document-owned vector asset, or clear the work path.
+    // The history entry changes only the reference; it never deletes assets.
+    DocumentHistoryResult setWorkPath(std::optional<std::string>,CanvasOrigin origin = {},
+        std::string_view label = "Work path");
     // Replace one path in a vector asset as an undoable, lock-aware operation.
     // Compound-shape expressions retain their node indices and other operands.
     DocumentHistoryResult replaceVectorPath(std::string_view assetId,std::size_t index,VectorPath path,
@@ -253,6 +306,16 @@ public:
     // persistence and history-budget failures leave document and history intact.
     DocumentHistoryResult applyVideoSourceFrames(const VideoSourceFrameEditPlan &plan,
         std::string_view label = "Edit video frames");
+    // Replace the placements of a dynamic video with preserved originals as
+    // one reversible operation. Assets remain document-owned, and callers
+    // serialize access; stale history, invalid placements or locks reject it.
+    DocumentHistoryResult setDynamicVideoFrames(std::string_view layerId,std::vector<KeyframePlacement>,
+        std::string_view label = "Edit dynamic video frames");
+    // Replace an explicitly prepared playback value in one undoable edit.
+    // Referenced raster frames must already belong to the document and remain
+    // available while the caller retains this history entry.
+    DocumentHistoryResult setVideoPlayback(std::string_view layerId,VideoPlayback playback,
+        std::string_view label = "Edit video playback");
     // Publishes all selection and layer relationships as one budgeted command.
     DocumentHistoryResult setSelectionLayerRelations(SelectionLayerRelations relations,
         std::string_view label = "Selection and layer relationships");

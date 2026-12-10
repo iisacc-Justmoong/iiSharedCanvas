@@ -19,11 +19,13 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <iterator>
 #include <functional>
 #include <limits>
 #include <map>
 #include <numeric>
+#include <new>
 #include <type_traits>
 #include <unordered_map>
 #include <utility>
@@ -111,15 +113,33 @@ struct OverlayAsset {
     }
 };
 struct PreparedOverlays {
-    std::unordered_map<const Asset *, OverlayAsset> assets;
+    struct Key {
+        const Asset *asset=nullptr;
+        std::string_view layer;
+        bool operator==(const Key&) const = default;
+    };
+    struct Hash {
+        std::size_t operator()(const Key &key) const noexcept {
+            return std::hash<const Asset*>{}(key.asset) ^ (std::hash<std::string_view>{}(key.layer)<<1);
+        }
+    };
+    std::unordered_map<Key,OverlayAsset,Hash> assets;
     bool prepare(const Document &document, std::span<const FrameBitmapOverlay> overlays) {
         for (const auto &overlay : overlays) {
             const auto asset = std::find_if(document.assets.begin(), document.assets.end(),
                 [&](const Asset &entry) { return assetId(entry) == overlay.assetId; });
             if (asset == document.assets.end() ||
-                (!std::holds_alternative<RasterAsset>(*asset) && !std::holds_alternative<ChunkedRasterAsset>(*asset)))
+                (!std::holds_alternative<RasterAsset>(*asset) && !std::holds_alternative<ChunkedRasterAsset>(*asset) &&
+                 !std::holds_alternative<VideoAsset>(*asset)))
                 return false;
-            auto [entry, inserted] = assets.try_emplace(&*asset);
+            if (std::holds_alternative<VideoAsset>(*asset)) {
+                if (overlay.layerId.empty()) return false;
+                const auto *layer=findLayer(document,std::string(overlay.layerId));
+                const auto *video=layer ? std::get_if<VideoLayer>(layer) : nullptr;
+                const auto *source=video ? std::get_if<StaticSource>(&video->source) : nullptr;
+                if (!source || source->assetId!=overlay.assetId) return false;
+            }
+            auto [entry, inserted] = assets.try_emplace(Key{&*asset,overlay.layerId});
             if (!inserted) return false;
             for (const auto &tile : overlay.tiles) {
                 if (tile.bounds.width != OverlayTileSide || tile.bounds.height != OverlayTileSide ||
@@ -132,8 +152,12 @@ struct PreparedOverlays {
         }
         return true;
     }
-    [[nodiscard]] const OverlayAsset *get(const Asset *asset) const noexcept {
-        const auto found = assets.find(asset);
+    [[nodiscard]] const OverlayAsset *get(const Asset *asset,std::string_view layer={}) const noexcept {
+        if (!layer.empty()) {
+            const auto scoped=assets.find(Key{asset,layer});
+            if (scoped!=assets.end()) return &scoped->second;
+        }
+        const auto found = assets.find(Key{asset,{}});
         return found == assets.end() ? nullptr : &found->second;
     }
 };
@@ -880,10 +904,15 @@ struct MaskTile {
 struct MaskTileCache {
     std::vector<MaskTile> tiles;
     std::uint64_t clock = 0;
+    // Ordinary rendering is unbounded here; callers requesting mask coverage
+    // may set a limit. Only cache misses do convolution work.
+    std::uint64_t work = 0, maximumWork = std::numeric_limits<std::uint64_t>::max();
     double sample(const PreparedMask &mask, std::int64_t x, std::int64_t y);
 };
+struct MaskWorkLimit final {};
 struct PreparedMask {
     const RasterLayer *raster = nullptr;
+    const NativeMaskCoverage *native = nullptr;
     const VectorAsset *vector = nullptr;
     const OverlayAsset *overlay = nullptr;
     MaskTileCache *cache = nullptr;
@@ -897,21 +926,37 @@ struct PreparedMask {
     AffineTransform transform;
 };
 
-std::uint32_t maskRasterPixel(const PreparedMask &mask, int x, int y) noexcept {
-    if (mask.overlay) {
-        const auto replacement = mask.overlay->pixel(x, y);
-        if (replacement) return *replacement;
-    }
-    return mask.raster->pixels[pixelIndex(mask.raster->width, x, y)];
-}
-
 double coverageOfPixel(std::uint32_t pixel, MaskChannel channel) noexcept
 {
     double value = double(pixel >> 24) / 255;
-    if (channel == MaskChannel::Luminance)
-        value *= (0.2126 * ((pixel >> 16) & 255) + 0.7152 * ((pixel >> 8) & 255)
-                  + 0.0722 * (pixel & 255)) / 255;
+    if (channel == MaskChannel::Luminance) {
+        const auto red = (pixel >> 16) & 255U;
+        const auto green = (pixel >> 8) & 255U;
+        const auto blue = pixel & 255U;
+        // Equal components are an exact neutral coverage; avoid rounding white
+        // just below one when the floating luminance weights are summed.
+        const double luminance = red == green && green == blue
+            ? double(red) / 255.0
+            : (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255.0;
+        value *= luminance;
+    }
     return value;
+}
+
+// Active stroke overlays are ordinary preview pixels and take precedence at
+// their edited positions. Otherwise a luminance mask reads its retained
+// high-depth sample before feathering, interpolation and density are applied.
+double rasterMaskCoverage(const PreparedMask &mask,int x,int y) noexcept
+{
+    if (mask.overlay) {
+        const auto replacement=mask.overlay->pixel(x,y);
+        if (replacement) return coverageOfPixel(*replacement,mask.channel);
+    }
+    if (mask.native && mask.channel==MaskChannel::Luminance) {
+        const auto sample=nativeMaskCoverageAt(*mask.native,pixelIndex(mask.raster->width,x,y));
+        if (sample) return *sample*double(mask.raster->pixels[pixelIndex(mask.raster->width,x,y)]>>24)/255.;
+    }
+    return coverageOfPixel(mask.raster->pixels[pixelIndex(mask.raster->width,x,y)],mask.channel);
 }
 
 // Build exactly the native-space samples needed by one mask tile. The
@@ -944,7 +989,7 @@ MaskTile buildMaskTile(const PreparedMask &p, std::int64_t column, std::int64_t 
         x-=p.padding; y-=p.padding;
         if (x<0 || y<0 || x>=p.contentWidth || y>=p.contentHeight) return p.outside;
         if (p.raster)
-            return coverageOfPixel(maskRasterPixel(p,static_cast<int>(x),static_cast<int>(y)),p.channel);
+            return rasterMaskCoverage(p,static_cast<int>(x),static_cast<int>(y));
         return coverageOfPixel(vectorPixels.pixels[pixelIndex(vectorPixels.width,static_cast<int>(x-sourceLeft),static_cast<int>(y-sourceTop))],p.channel);
     };
     if (!p.padding) {
@@ -982,6 +1027,18 @@ double MaskTileCache::sample(const PreparedMask &mask, std::int64_t x, std::int6
         return t.maskId==mask.cacheId && t.column==column && t.row==row;
     });
     if (entry==tiles.end()) {
+        const auto left=column*MaskTileSide,top=row*MaskTileSide;
+        const auto width=std::uint64_t(std::min<std::int64_t>(MaskTileSide,mask.width-left));
+        const auto height=std::uint64_t(std::min<std::int64_t>(MaskTileSide,mask.height-top));
+        const auto first=std::max<std::int64_t>(0,top-mask.padding);
+        const auto after=std::min<std::int64_t>(mask.height,top+std::int64_t(height)+mask.padding);
+        const auto rows=std::uint64_t(after-first);
+        const auto kernel=std::uint64_t(2*mask.padding+1);
+        // The horizontal and vertical passes dominate the actual tile work;
+        // unfeathered vector tiles additionally cost one coverage sample.
+        const auto units=mask.padding ? width*(rows+height)*kernel : width*height;
+        if (units>maximumWork-work) throw MaskWorkLimit{};
+        work+=units;
         auto next=buildMaskTile(mask,column,row);
         if (tiles.size()<MaskTileCacheCapacity) {
             tiles.push_back(std::move(next)); entry=std::prev(tiles.end());
@@ -1023,7 +1080,8 @@ std::optional<PreparedMask> prepareMask(const Document &document, const std::opt
     const auto *asset = findAsset(document, mask->assetId);
     if (const auto *bitmap = std::get_if<RasterAsset>(asset)) {
         p.raster=&bitmap->pixels; p.contentWidth=p.raster->width; p.contentHeight=p.raster->height;
-        p.overlay=overlays ? overlays->get(asset) : nullptr;
+        p.native=bitmap->nativeMask.get();
+        p.overlay=overlays ? overlays->get(asset,properties.id) : nullptr;
     } else {
         p.vector=&std::get<VectorAsset>(*asset);
         p.contentWidth=p.vector->viewport.width; p.contentHeight=p.vector->viewport.height;
@@ -1043,6 +1101,28 @@ std::optional<PreparedMask> prepareMask(const Document &document, const std::opt
     return p;
 }
 
+// A group has no single layer transform. Its immutable vector asset travels
+// with the detached batch and its descriptor maps directly to document space.
+PreparedMask prepareGroupVectorMask(const LayerMask &mask,const VectorAsset &vector,MaskTileCache &cache)
+{
+    PreparedMask p;
+    p.outside=mask.outsideCoverage;p.density=mask.density;p.inverted=mask.inverted;
+    p.transform=mask.transform;p.vector=&vector;p.contentWidth=vector.viewport.width;
+    p.contentHeight=vector.viewport.height;p.cache=&cache;p.channel=mask.channel;
+    p.padding=static_cast<int>(std::ceil(mask.featherRadius*3));
+    p.width=std::int64_t(p.contentWidth)+2LL*p.padding;
+    p.height=std::int64_t(p.contentHeight)+2LL*p.padding;
+    if (mask.featherRadius>0) {
+        p.kernel.resize(std::size_t(2*p.padding+1));double total=0;
+        for (int i=-p.padding;i<=p.padding;++i) {
+            const auto weight=std::exp(-0.5*(double(i)/mask.featherRadius)*(double(i)/mask.featherRadius));
+            p.kernel[std::size_t(i+p.padding)]=weight;total+=weight;
+        }
+        for (auto &weight:p.kernel) weight/=total;
+    }
+    return p;
+}
+
 double maskSample(const PreparedMask &p, double wx, double wy, RasterSampling sampling)
 {
     const auto &t = p.transform;
@@ -1056,7 +1136,7 @@ double maskSample(const PreparedMask &p, double wx, double wy, RasterSampling sa
             if (!std::isfinite(x) || !std::isfinite(y) || x < 0 || y < 0 || x >= p.width || y >= p.height) return p.outside;
             const auto ix=static_cast<std::int64_t>(x), iy=static_cast<std::int64_t>(y);
             if (p.raster && !p.padding)
-                return coverageOfPixel(maskRasterPixel(p,static_cast<int>(ix),static_cast<int>(iy)),p.channel);
+                return rasterMaskCoverage(p,static_cast<int>(ix),static_cast<int>(iy));
             return p.cache->sample(p,ix,iy);
         };
         if (!std::isfinite(sx) || !std::isfinite(sy)) value=p.outside;
@@ -1085,7 +1165,8 @@ double maskCoverage(const std::optional<PreparedMask> &mask, const FrameRenderTi
     return value/(samples*samples);
 }
 
-// Group coverage is immutable and already expressed in document coordinates.
+// Group coverage is immutable; its retained transform maps original coverage
+// coordinates into the document. Sampling uses the inverse without mutating it.
 // Smooth sampling follows the same four-by-four integration used by layer
 // masks; values outside the represented domain are zero before inversion.
 double groupMaskCoverage(const LayerGroupMask &mask, const FrameRenderTileRequest &request, int x, int y)
@@ -1097,6 +1178,8 @@ double groupMaskCoverage(const LayerGroupMask &mask, const FrameRenderTileReques
         return double(mask.coverage->coverage(static_cast<std::int32_t>(px),static_cast<std::int32_t>(py)))/255.0;
     };
     const auto sample = [&](double wx, double wy) {
+        const auto point=inverseTransformPoint(mask.transform,{wx,wy});
+        wx=point.x;wy=point.y;
         if (request.sampling == RasterSampling::Nearest) return at(std::floor(wx),std::floor(wy));
         const double sx=std::floor(wx-.5), sy=std::floor(wy-.5), dx=wx-.5-sx, dy=wy-.5-sy;
         return (at(sx,sy)*(1-dx)+at(sx+1,sy)*dx)*(1-dy) +
@@ -1217,7 +1300,7 @@ FrameRenderResult renderLayerRegion(const Document &document,
     };
 
     if (videoFrame) {
-        appendRasterLayer(*videoFrame, properties.transform);
+        appendRasterLayer(*videoFrame, properties.transform, overlay);
     } else if (const auto *raster = std::get_if<RasterAsset>(&asset)) {
         appendRasterLayer(raster->pixels, properties.transform, overlay);
     } else if (const auto *mlsd = std::get_if<MlsdAsset>(&asset)) {
@@ -1306,7 +1389,8 @@ FrameLayerTileRenderResult renderValidatedFrameLayerTiles(
     std::size_t layerIndex,
     const std::vector<FrameRenderTileRequest> &requests,
     const PreparedOverlays *overlays = nullptr,
-    bool applyStyles = true)
+    bool applyStyles = true,
+    bool clipArtboard = true)
 {
     const iiSharedCanvas::Layer &documentLayer = document.layers[layerIndex];
     const LayerProperties &properties = layerProperties(documentLayer);
@@ -1365,7 +1449,7 @@ FrameLayerTileRenderResult renderValidatedFrameLayerTiles(
             }
             procedural=makeRasterLayer(fill->extent.width,fill->extent.height);
             const RasterSource patternSource{&pattern->pixels,pattern->pixels.width,pattern->pixels.height,
-                                             overlays ? overlays->get(patternAsset) : nullptr};
+                                             overlays ? overlays->get(patternAsset,properties.id) : nullptr};
             const auto wrap=[](double value,int size) {
                 double remainder=std::fmod(std::floor(value),double(size));
                 if (remainder<0) remainder+=size;
@@ -1428,7 +1512,10 @@ FrameLayerTileRenderResult renderValidatedFrameLayerTiles(
             }
             FrameRenderTileRequest padded{{{static_cast<int>(x),static_cast<int>(y)},
                 {static_cast<int>(w),static_cast<int>(h)}},{static_cast<int>(ow),static_cast<int>(oh)},request.sampling};
-            auto base=renderValidatedFrameLayerTiles(document,frame,layerIndex,{padded},overlays,false);
+            // The halo source must remain unclipped until its complete style
+            // has been evaluated. Clipping it here and again after styling
+            // squares fractional artboard-edge coverage.
+            auto base=renderValidatedFrameLayerTiles(document,frame,layerIndex,{padded},overlays,false,false);
             if (!base.ok() || base.tiles.empty()) {
                 result.status=base.ok()?FrameRenderStatus::AssetResolutionFailed:base.status;
                 result.message=base.ok()?"style source did not produce a tile":std::move(base.message); return result;
@@ -1439,7 +1526,8 @@ FrameLayerTileRenderResult renderValidatedFrameLayerTiles(
             for (int row=0;row<request.outputExtent.height;++row)
                 std::copy_n(styled.pixels.pixels.begin()+(py+row)*ow+px,request.outputExtent.width,
                             cropped.pixels.begin()+std::size_t(row)*request.outputExtent.width);
-            if (properties.artboardId) clipToArtboard(cropped,*findArtboard(document,*properties.artboardId),request);
+            if (clipArtboard && properties.artboardId)
+                clipToArtboard(cropped,*findArtboard(document,*properties.artboardId),request);
             result.tiles.push_back({request.region,std::move(cropped)});
         }
         result.fillOpacity=1;
@@ -1458,7 +1546,9 @@ FrameLayerTileRenderResult renderValidatedFrameLayerTiles(
         t.translationY += t.m12 * linkedFrame->origin.x + t.m22 * linkedFrame->origin.y;
         videoFrame = &linkedFrame->pixels;
     }
-    const auto *overlay = overlays ? overlays->get(asset) : nullptr;
+    const auto *edited=videoLayer ? videoFrameOverrideAt(document,*videoLayer,frame) : nullptr;
+    const auto *overlayAsset=edited ? findAsset(document,edited->id) : asset;
+    const auto *overlay = overlays ? overlays->get(overlayAsset,properties.id) : nullptr;
     MaskTileCache maskCache;
     std::size_t maskId=0;
     const auto rasterMask = prepareMask(document, appearance.rasterMask, properties, sampled, maskCache, maskId++, overlays);
@@ -1483,7 +1573,10 @@ FrameLayerTileRenderResult renderValidatedFrameLayerTiles(
     std::optional<RasterLayer> filtered;
     if (std::any_of(appearance.filters.begin(), appearance.filters.end(), [](const LayerFilter &f) { return f.enabled && f.opacity > 0; })) {
         RasterLayer native;
-        if (videoFrame) native = *videoFrame;
+        if (videoFrame) {
+            native = *videoFrame;
+            if (overlay) overlay->apply(native);
+        }
         else if (const auto *raster = std::get_if<RasterAsset>(asset)) {
             native = raster->pixels;
             if (overlay) overlay->apply(native);
@@ -1551,7 +1644,7 @@ FrameLayerTileRenderResult renderValidatedFrameLayerTiles(
               top+=height;
             }
         }
-        if (properties.artboardId)
+        if (clipArtboard && properties.artboardId)
             clipToArtboard(tile.pixels, *findArtboard(document, *properties.artboardId), request);
         result.tiles.push_back({request.region, std::move(tile.pixels)});
     }
@@ -1632,6 +1725,75 @@ void compositeTile(RasterLayer &destination, const RasterLayer &source,
     }
 }
 
+// Expand each composition request on its original integer sampling grid.
+// An ancestor's effects consume the already styled descendant, so their
+// halo widths add along a group path rather than merely taking one maximum.
+// Finite canvas edges are transparent outside the document; infinite canvas
+// requests are limited only by the representable coordinate range.
+std::string expandGroupEffectRequests(const Document &document,
+    const std::vector<FrameRenderTileRequest> &input,
+    std::vector<FrameRenderTileRequest> &expanded,bool &changed)
+{
+    struct Halo { double x=0,y=0;std::size_t effects=0; };
+    std::unordered_map<std::string_view,Halo> cached;
+    const auto &tree=document.relations.groups;
+    const std::function<Halo(const LayerGroup &)> pathHalo=[&](const LayerGroup &group) {
+        if (const auto found=cached.find(group.id);found!=cached.end()) return found->second;
+        Halo halo;
+        if (!group.parentId.empty()) halo=pathHalo(*tree.find(group.parentId));
+        double x=0,y=0;bool active=false;
+        for (const auto &effect:group.appearance.styles.effects) if (effect.enabled) {
+            active=true;x=std::max(x,3*effect.radius+std::abs(effect.offsetX));
+            y=std::max(y,3*effect.radius+std::abs(effect.offsetY));
+        }
+        if (active) {halo.x+=x;halo.y+=y;++halo.effects;}
+        cached.emplace(group.id,halo);return halo;
+    };
+    for (const auto &group:tree.groups()) (void)pathHalo(group);
+    if (std::none_of(cached.begin(),cached.end(),[](const auto &entry) {return entry.second.effects!=0;})) {
+        expanded=input;changed=false;return {};
+    }
+    const auto finite=document.canvasMode!=CanvasMode::Infinite;
+    const auto available=documentViewRegion(document);
+    const std::int64_t minX=finite ? available.origin.x : std::numeric_limits<std::int32_t>::min();
+    const std::int64_t minY=finite ? available.origin.y : std::numeric_limits<std::int32_t>::min();
+    const std::int64_t maxX=finite ? std::int64_t(available.origin.x)+available.extent.width : std::numeric_limits<std::int32_t>::max();
+    const std::int64_t maxY=finite ? std::int64_t(available.origin.y)+available.extent.height : std::numeric_limits<std::int32_t>::max();
+    expanded.clear();expanded.reserve(input.size());changed=false;
+    for (const auto &request:input) {
+        const double sx=double(request.outputExtent.width)/request.region.extent.width;
+        const double sy=double(request.outputExtent.height)/request.region.extent.height;
+        double hx=0,hy=0;
+        for (const auto &[id,halo]:cached) {
+            (void)id;hx=std::max(hx,halo.x*sx+2*halo.effects);
+            hy=std::max(hy,halo.y*sy+2*halo.effects);
+        }
+        if (!std::isfinite(hx) || !std::isfinite(hy) || hx>8192 || hy>8192)
+            return "nested group style halo exceeds the evaluation budget";
+        const auto axis=[](int world,int output,double halo,std::int64_t before,std::int64_t after) {
+            const auto divisor=std::gcd(world,output);
+            const std::int64_t worldUnit=world/divisor,outUnit=output/divisor;
+            const auto steps=static_cast<std::int64_t>(std::ceil(halo/outUnit));
+            const auto a=std::min(steps,before/worldUnit),b=std::min(steps,after/worldUnit);
+            return std::array<std::int64_t,4>{a*worldUnit,b*worldUnit,a*outUnit,b*outUnit};
+        };
+        const auto &r=request.region;
+        const auto x=axis(r.extent.width,request.outputExtent.width,hx,
+                          std::int64_t(r.origin.x)-minX,maxX-std::int64_t(r.origin.x)-r.extent.width);
+        const auto y=axis(r.extent.height,request.outputExtent.height,hy,
+                          std::int64_t(r.origin.y)-minY,maxY-std::int64_t(r.origin.y)-r.extent.height);
+        const auto width=std::int64_t(r.extent.width)+x[0]+x[1],height=std::int64_t(r.extent.height)+y[0]+y[1];
+        const auto outWidth=std::int64_t(request.outputExtent.width)+x[2]+x[3];
+        const auto outHeight=std::int64_t(request.outputExtent.height)+y[2]+y[3];
+        if (width>std::numeric_limits<std::int32_t>::max() || height>std::numeric_limits<std::int32_t>::max() ||
+            outWidth>16777216 || outHeight>16777216 || outWidth*outHeight>16777216)
+            return "padded group style region exceeds the evaluation budget";
+        changed=changed || x[0] || x[1] || y[0] || y[1];
+        expanded.push_back({{{int(std::int64_t(r.origin.x)-x[0]),int(std::int64_t(r.origin.y)-y[0])},
+                             {int(width),int(height)}},{int(outWidth),int(outHeight)},request.sampling});
+    }
+    return {};
+}
 } // namespace
 
 namespace render_detail {
@@ -1663,6 +1825,20 @@ FrameLayerBatchRenderResult preflightFrameLayerRender(
     result.requests = requests;
     result.artboards = document.artboards;
     result.groups = document.relations.groups;
+    for (const auto &group:result.groups.groups()) if (group.vectorMask) {
+        const auto &id=group.vectorMask->assetId;
+        if (std::ranges::find(result.groupVectorMaskAssets,id,&VectorAsset::id)!=result.groupVectorMaskAssets.end()) continue;
+        const auto *asset=findVectorAsset(document,id);
+        if (!asset) return layerBatchError(FrameRenderStatus::AssetResolutionFailed,"group vector mask asset is unavailable",requests);
+        result.groupVectorMaskAssets.push_back(*asset);
+    }
+    result.deferArtboardClipping = true;
+    if (!result.groups.groups().empty()) {
+        std::vector<FrameRenderTileRequest> expanded;bool changed=false;
+        if (auto error=expandGroupEffectRequests(document,requests,expanded,changed); !error.empty())
+            return layerBatchError(FrameRenderStatus::InvalidRegion,std::move(error),requests);
+        if (changed) {result.outputRequests=requests;result.requests=std::move(expanded);}
+    }
     return result;
 }
 
@@ -1672,10 +1848,78 @@ FrameLayerTileRenderResult renderPreflightedFrameLayerTiles(
     std::size_t layerIndex,
     const std::vector<FrameRenderTileRequest> &requests)
 {
-    return renderValidatedFrameLayerTiles(document, frame, layerIndex, requests);
+    return renderValidatedFrameLayerTiles(document, frame, layerIndex, requests, nullptr, true, false);
 }
 
 } // namespace render_detail
+
+static FrameMaskCoverageResult renderMaskCoverage(const Document &document,const std::string &layerId,
+    FrameIndex frame,std::optional<CanvasRegion> region,std::size_t maximumPixels,std::uint64_t maximumFeatherWork)
+{
+    const auto failure=[](FrameRenderStatus status,std::string message) {
+        FrameMaskCoverageResult result;result.status=status;result.message=std::move(message);return result;
+    };
+    try {
+        if (!validate(document).ok()) return failure(FrameRenderStatus::InvalidDocument,"Invalid mask document");
+        if (frame>=document.timeline.frameCount) return failure(FrameRenderStatus::FrameOutOfRange,"Mask frame is out of range");
+        const auto *layer=findLayer(document,layerId);
+        if (!layer) return failure(FrameRenderStatus::LayerOutOfRange,"Mask layer was not found");
+        const auto &properties=layerProperties(*layer);
+        if (!properties.appearance.rasterMask) return failure(FrameRenderStatus::AssetResolutionFailed,"Layer has no raster mask");
+        const auto *asset=resolveAssetAt(document,*layer,frame);
+        const auto *raster=asset ? std::get_if<RasterAsset>(asset) : nullptr;
+        const auto *video=std::get_if<VideoLayer>(layer);
+        const auto *pixels=video ? resolveVideoFrameAt(document,*video,frame) : raster ? &raster->pixels : nullptr;
+        if (!pixels || pixels->width<=0 || pixels->height<=0)
+            return failure(FrameRenderStatus::AssetResolutionFailed,"Layer frame has no finite raster");
+        const auto extent=region ? region->extent : CanvasExtent{pixels->width,pixels->height};
+        if (extent.width<=0 || extent.height<=0 || (region &&
+            (std::int64_t(region->origin.x)+extent.width>std::numeric_limits<std::int32_t>::max() ||
+             std::int64_t(region->origin.y)+extent.height>std::numeric_limits<std::int32_t>::max())))
+            return failure(FrameRenderStatus::InvalidRegion,"Mask coverage region is invalid");
+        const auto count=std::uint64_t(extent.width)*std::uint64_t(extent.height);
+        const auto padding=std::uint64_t(std::ceil(properties.appearance.rasterMask->featherRadius*3));
+        const auto kernel=padding ? 2*padding+1 : 0;
+        if (!maximumPixels || !maximumFeatherWork || count>maximumPixels ||
+            count>maximumFeatherWork || kernel>maximumFeatherWork-count)
+            return failure(FrameRenderStatus::InvalidRegion,"Mask coverage exceeds its pixel or feather-work budget");
+        auto mask=*properties.appearance.rasterMask;mask.enabled=true;
+        const auto sampled=sampleLayerAt(document,*layer,frame);
+        const auto &t=sampled.transform;
+        const auto determinant=t.m11*t.m22-t.m12*t.m21;
+        if (!std::isfinite(t.m11) || !std::isfinite(t.m12) || !std::isfinite(t.m21) || !std::isfinite(t.m22) ||
+            !std::isfinite(t.translationX) || !std::isfinite(t.translationY) || !std::isfinite(determinant) || determinant==0)
+            return failure(FrameRenderStatus::InvalidRegion,"Layer mask transform is invalid");
+        MaskTileCache cache;cache.maximumWork=maximumFeatherWork-count-kernel;
+        const auto prepared=prepareMask(document,mask,properties,sampled,cache,0,nullptr);
+        if (!prepared) return failure(FrameRenderStatus::AssetResolutionFailed,"Layer mask could not be prepared");
+        FrameMaskCoverageResult result;result.extent=extent;
+        result.coverage.resize(static_cast<std::size_t>(count));
+        for (int y=0;y<extent.height;++y) for (int x=0;x<extent.width;++x) {
+            const auto wx=region ? double(region->origin.x)+x+.5 : t.m11*(x+.5)+t.m21*(y+.5)+t.translationX;
+            const auto wy=region ? double(region->origin.y)+y+.5 : t.m12*(x+.5)+t.m22*(y+.5)+t.translationY;
+            if (!std::isfinite(wx) || !std::isfinite(wy))
+                return failure(FrameRenderStatus::InvalidRegion,"Mask coordinates exceed their finite range");
+            result.coverage[pixelIndex(extent.width,x,y)]=maskSample(*prepared,wx,wy,RasterSampling::Nearest);
+        }
+        result.workUnits=count+kernel+cache.work;
+        return result;
+    } catch (const MaskWorkLimit &) {return failure(FrameRenderStatus::InvalidRegion,"Mask coverage exceeds its feather-work budget");}
+      catch (const std::bad_alloc &) {return failure(FrameRenderStatus::InvalidRegion,"Insufficient memory for mask coverage");}
+      catch (const std::exception &) {return failure(FrameRenderStatus::InvalidDocument,"Mask coverage could not be prepared");}
+}
+
+FrameMaskCoverageResult renderRasterMaskCoverage(const Document &document,const std::string &layerId,
+    FrameIndex frame,std::size_t maximumPixels,std::uint64_t maximumFeatherWork)
+{
+    return renderMaskCoverage(document,layerId,frame,std::nullopt,maximumPixels,maximumFeatherWork);
+}
+
+FrameMaskCoverageResult renderRasterMaskCoverageRegion(const Document &document,const std::string &layerId,
+    FrameIndex frame,CanvasRegion region,std::size_t maximumPixels,std::uint64_t maximumFeatherWork)
+{
+    return renderMaskCoverage(document,layerId,frame,region,maximumPixels,maximumFeatherWork);
+}
 
 FrameRenderResult renderFrame(const Document &document, FrameIndex frame)
 {
@@ -1756,13 +2000,13 @@ FrameRenderResult renderArtboardRegion(const Document &document, FrameIndex fram
     if (!prepared.prepare(document, overlays))
         return errorResult(FrameRenderStatus::InvalidOverlay, "bitmap overlays must reference distinct raster assets and distinct aligned 64x64 tiles");
     FrameLayerBatchRenderResult batch;
-    batch.requests = requests;
+    batch=render_detail::preflightFrameLayerRender(document,frame,requests);
+    if (!batch.ok()) return errorResult(batch.status,batch.message);
     batch.artboards = {*a};
-    batch.groups = document.relations.groups;
     batch.layers.reserve(document.layers.size());
     for (std::size_t index = 0; index < document.layers.size(); ++index) {
         if (layerProperties(document.layers[index]).artboardId == id) {
-            auto layer = renderValidatedFrameLayerTiles(document, frame, index, batch.requests, &prepared);
+            auto layer = renderValidatedFrameLayerTiles(document, frame, index, batch.requests, &prepared, true, false);
             if (!layer.ok()) return errorResult(layer.status, layer.message);
             batch.layers.push_back(std::move(layer));
         } else {
@@ -1890,7 +2134,7 @@ FrameLayerBatchRenderResult renderFrameLayers(
     result.layers.reserve(document.layers.size());
     for (std::size_t layerIndex = 0; layerIndex < document.layers.size(); ++layerIndex) {
         FrameLayerTileRenderResult layer =
-            renderValidatedFrameLayerTiles(document, frame, layerIndex, requests, &prepared);
+            renderValidatedFrameLayerTiles(document, frame, layerIndex, result.requests, &prepared, true, false);
         if (!layer.ok()) {
             result.status = layer.status;
             result.message = layer.message;
@@ -1908,6 +2152,14 @@ static FrameTileRenderResult composeFrameLayersImpl(
 {
     if (!layers.ok()) {
         return {{}, layers.status, layers.message};
+    }
+    if (!layers.outputRequests.empty() && layers.outputRequests.size()!=layers.requests.size())
+        return {{},FrameRenderStatus::InvalidRegion,"group effect output requests do not match their padded tiles"};
+    for (const auto &group:layers.groups.groups()) {
+        if (auto error=validateLayerGroupAppearance(group.appearance); !error.empty())
+            return {{},FrameRenderStatus::InvalidDocument,std::move(error)};
+        if (group.mode==LayerGroupMode::PassThrough && group.appearance!=LayerGroupAppearance{})
+            return {{},FrameRenderStatus::InvalidDocument,"pass-through group cannot carry isolated appearance"};
     }
 
     std::unordered_set<std::string> artboardIds;
@@ -2073,28 +2325,65 @@ static FrameTileRenderResult composeFrameLayersImpl(
                         if (node.group) {
                             if (node.group->visible) {
                                 const auto &mask=node.group->mask;
+                                const auto &vectorMask=node.group->vectorMask;
                                 if (mask && mask->enabled && (!mask->coverage || !*mask->coverage ||
-                                    !std::isfinite(mask->density) || mask->density<0 || mask->density>1)) {
+                                    !std::isfinite(mask->density) || mask->density<0 || mask->density>1 ||
+                                    !canvas_affine_detail::invertible(mask->transform))) {
                                     compositionError="invalid group mask"; return;
+                                }
+                                MaskTileCache vectorCache;
+                                std::optional<PreparedMask> vector;
+                                if (vectorMask && vectorMask->enabled) {
+                                    const auto &m=*vectorMask;
+                                    const auto asset=std::ranges::find(layers.groupVectorMaskAssets,m.assetId,&VectorAsset::id);
+                                    const auto unit=[](double v){return std::isfinite(v) && v>=0 && v<=1;};
+                                    if (asset==layers.groupVectorMaskAssets.end() || asset->viewport.width<=0 ||
+                                        asset->viewport.height<=0 || m.linkedToLayer || !unit(m.density) ||
+                                        !unit(m.outsideCoverage) || !std::isfinite(m.featherRadius) ||
+                                        m.featherRadius<0 || m.featherRadius>128 ||
+                                        static_cast<unsigned>(m.channel)>static_cast<unsigned>(MaskChannel::Alpha) ||
+                                        !canvas_affine_detail::invertible(m.transform)) {
+                                        compositionError="invalid or missing group vector mask";return;
+                                    }
+                                    vector=prepareGroupVectorMask(m,*asset,vectorCache);
                                 }
                                 // A pass-through group must see the real
                                 // backdrop for its blend modes and adjustments.
                                 // Retain that backdrop, then blend the group's
                                 // complete change by its document-space mask.
-                                const auto before=mask && mask->enabled ? std::optional<RasterLayer>(target) : std::nullopt;
+                                const auto before=(mask && mask->enabled) || vector ? std::optional<RasterLayer>(target) : std::nullopt;
                                 if (node.group->mode==LayerGroupMode::PassThrough) compose(children[i],target);
                                 else {
                                     auto isolated=makeRasterLayer(request.outputExtent.width,request.outputExtent.height,0);
                                     compose(children[i],isolated);
-                                    FrameLayerTileRenderResult normal;
-                                    compositeTile(target,isolated,normal,request,1);
+                                    if (!compositionError.empty()) return;
+                                    const auto &appearance=node.group->appearance;
+                                    FrameLayerTileRenderResult metadata;
+                                    metadata.layerId=node.group->id;metadata.blendMode=appearance.blendMode;
+                                    metadata.blendIf=appearance.blendIf;
+                                    double opacity=appearance.opacity*appearance.fillOpacity;
+                                    if (!appearance.styles.effects.empty()) {
+                                        const double sx=double(request.outputExtent.width)/request.region.extent.width;
+                                        const double sy=double(request.outputExtent.height)/request.region.extent.height;
+                                        auto styled=LayerStyleEvaluator{}(isolated,appearance.styles,appearance.fillOpacity,sx,sy);
+                                        if (!styled.ok()) {compositionError=std::move(styled.error);return;}
+                                        isolated=std::move(styled.pixels);opacity=appearance.opacity;
+                                        if (id && !layers.deferArtboardClipping) {
+                                            const auto board=std::find_if(layers.artboards.begin(),layers.artboards.end(),
+                                                [&](const auto &value) {return value.id==*id;});
+                                            if (board!=layers.artboards.end()) clipToArtboard(isolated,*board,request);
+                                        }
+                                    }
+                                    compositeTile(target,isolated,metadata,request,opacity);
                                 }
                                 if (before && compositionError.empty()) {
                                     RasterMask coverage{request.outputExtent,{}};
                                     coverage.alpha.reserve(target.pixels.size());
                                     for (int y=0;y<request.outputExtent.height;++y)
                                         for (int x=0;x<request.outputExtent.width;++x)
-                                            coverage.alpha.push_back(static_cast<std::uint8_t>(std::lround(groupMaskCoverage(*mask,request,x,y)*255)));
+                                            coverage.alpha.push_back(static_cast<std::uint8_t>(std::lround(
+                                                (mask && mask->enabled ? groupMaskCoverage(*mask,request,x,y) : 1.0)*
+                                                maskCoverage(vector,request,x,y)*255)));
                                     auto blended=blendRaster(*before,target,coverage);
                                     if (!blended.ok()) { compositionError=std::move(blended.error); return; }
                                     target=std::move(blended.pixels);
@@ -2181,17 +2470,41 @@ static FrameTileRenderResult composeFrameLayersImpl(
         for (const auto &a : layers.artboards) {
             if (!a.visible) continue;
             auto group = makeRasterLayer(request.outputExtent.width,request.outputExtent.height,a.backgroundArgb);
-            clipToArtboard(group,a,request); appendContent(a.id,group);
+            if (!layers.deferArtboardClipping) clipToArtboard(group,a,request);
+            appendContent(a.id,group);
+            if (layers.deferArtboardClipping) clipToArtboard(group,a,request);
             FrameLayerTileRenderResult metadata;
             compositeTile(composed,group,metadata,request,1);
         }
         appendContent(std::nullopt,composed);
         if (!compositionError.empty()) return {{},FrameRenderStatus::AssetResolutionFailed,std::move(compositionError)};
 
-        result.tiles.push_back({
-            request.region,
-            std::move(composed),
-        });
+        if (layers.outputRequests.empty()) result.tiles.push_back({request.region,std::move(composed)});
+        else {
+            const auto &out=layers.outputRequests[requestIndex];
+            const auto dx=std::int64_t(out.region.origin.x)-request.region.origin.x;
+            const auto dy=std::int64_t(out.region.origin.y)-request.region.origin.y;
+            if (dx<0 || dy<0 || out.region.extent.width<=0 || out.region.extent.height<=0 ||
+                dx+out.region.extent.width>request.region.extent.width ||
+                dy+out.region.extent.height>request.region.extent.height ||
+                !validOutputExtent(out.outputExtent) ||
+                std::int64_t(out.region.extent.width)*request.outputExtent.width!=
+                    std::int64_t(out.outputExtent.width)*request.region.extent.width ||
+                std::int64_t(out.region.extent.height)*request.outputExtent.height!=
+                    std::int64_t(out.outputExtent.height)*request.region.extent.height ||
+                (dx*request.outputExtent.width)%request.region.extent.width ||
+                (dy*request.outputExtent.height)%request.region.extent.height)
+                return {{},FrameRenderStatus::InvalidRegion,"invalid group effect crop geometry"};
+            const auto x=dx*request.outputExtent.width/request.region.extent.width;
+            const auto y=dy*request.outputExtent.height/request.region.extent.height;
+            if (x+out.outputExtent.width>request.outputExtent.width || y+out.outputExtent.height>request.outputExtent.height)
+                return {{},FrameRenderStatus::InvalidRegion,"group effect crop exceeds its padded tile"};
+            auto cropped=makeRasterLayer(out.outputExtent.width,out.outputExtent.height);
+            for (int row=0;row<out.outputExtent.height;++row)
+                std::copy_n(composed.pixels.begin()+std::size_t(y+row)*request.outputExtent.width+std::size_t(x),
+                            out.outputExtent.width,cropped.pixels.begin()+std::size_t(row)*out.outputExtent.width);
+            result.tiles.push_back({out.region,std::move(cropped)});
+        }
     }
     return result;
 }

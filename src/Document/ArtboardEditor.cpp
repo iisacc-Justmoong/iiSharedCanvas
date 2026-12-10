@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace iiSharedCanvas {
@@ -45,6 +46,51 @@ void rebase(LayerProperties &p,const AffineTransform &map) {
     if (p.appearance.vectorMask) shift(*p.appearance.vectorMask);
     if (p.appearance.filterMask) shift(*p.appearance.filterMask);
     for (auto &entry:p.appearance.maskStack) shift(entry.mask);
+}
+
+// Groups have no separate artboard ID. Their nonempty descendant layers have
+// one validated common scope, so collect the ancestors of the board's layers
+// and move only those group masks by the board's old-to-new world mapping.
+// The surrounding document editor owns rollback, validation and serialization.
+DocumentEditResult moveBoardGroupMasks(Document &document,const std::string &boardId,
+                                       const AffineTransform &before,const AffineTransform &after) {
+    if (!canvas_affine_detail::invertible(before) || !canvas_affine_detail::invertible(after))
+        return {DocumentEditCode::InvalidArgument,false,"artboards","invalid artboard transform"};
+    if (before.m11==after.m11 && before.m12==after.m12 && before.m21==after.m21 &&
+        before.m22==after.m22 && before.translationX==after.translationX && before.translationY==after.translationY)
+        return {};
+    const auto map=compose(after,inverse(before));
+    std::unordered_set<std::string> groups;
+    for (const auto &layer:document.layers) {
+        const auto &properties=layerProperties(layer);
+        if (properties.artboardId!=boardId) continue;
+        if (hasLayerLock(document.relations.locks.effective(document,properties.id),LayerLock::Transform))
+            return {DocumentEditCode::LayerLocked,false,"artboards","an owned layer transform is locked"};
+        auto owner=document.relations.groups.groupOf(properties.id);
+        for (std::size_t depth=0;!owner.empty();++depth) {
+            const auto *group=document.relations.groups.find(owner);
+            if (!group || depth>=document.relations.groups.groups().size())
+                return {DocumentEditCode::ValidationRejected,false,"relations.groups","invalid group hierarchy"};
+            groups.emplace(owner);owner=group->parentId;
+        }
+    }
+    for (const auto &id:groups) {
+        const auto *group=document.relations.groups.find(id);
+        if (!group || (!group->mask && !group->vectorMask)) continue;
+        if (hasLayerLock(document.relations.locks.effectiveGroup(document,id),LayerLock::Transform))
+            return {DocumentEditCode::LayerLocked,false,"artboards","an owned group transform is locked"};
+        if (group->mask) {
+            auto mask=*group->mask;mask.transform=compose(map,mask.transform);
+            if (!document.relations.groups.setMask(id,std::move(mask)))
+                return {DocumentEditCode::InvalidArgument,false,"relations.groups","invalid group mask transform"};
+        }
+        if (group->vectorMask) {
+            auto mask=*group->vectorMask;mask.transform=compose(map,mask.transform);
+            if (!document.relations.groups.setVectorMask(id,std::move(mask)))
+                return {DocumentEditCode::InvalidArgument,false,"relations.groups","invalid group vector mask transform"};
+        }
+    }
+    return {};
 }
 }
 
@@ -113,7 +159,10 @@ DocumentEditResult DocumentEditor::setArtboardRegion(const std::string &id, Canv
         if (a->region == region) return DocumentEditResult{};
         if (a->geometry) return DocumentEditResult{DocumentEditCode::InvalidArgument,false,"artboards",
             "an oriented artboard requires an explicit geometry edit"};
-        a->region = region; return changed();
+        const auto before=boardTransform(a);
+        a->region = region;
+        const auto moved=moveBoardGroupMasks(d,id,before,boardTransform(a));
+        return moved.ok() ? changed() : moved;
     });
 }
 
@@ -122,17 +171,15 @@ DocumentEditResult DocumentEditor::setArtboardGeometry(const std::string &id,std
     return editArtboards([&](Document &d) {
         auto *board=findArtboard(d,id); if (!board) return missing();
         if (board->geometry==geometry) return DocumentEditResult{};
-        for (const auto &layer:d.layers) {
-            const auto &p=layerProperties(layer);
-            if (p.artboardId==id && hasLayerLock(d.relations.locks.effective(d,p.id),LayerLock::Transform))
-                return DocumentEditResult{DocumentEditCode::LayerLocked,false,"artboards","an owned layer transform is locked"};
-        }
+        const auto before=boardTransform(board);
         if (geometry) {
             const auto bounds=canvas_affine_detail::bounds({{},geometry->extent},geometry->transform);
             if (!bounds) return DocumentEditResult{DocumentEditCode::InvalidArgument,false,"artboards","invalid oriented geometry"};
             board->region=*bounds;
         }
-        board->geometry=std::move(geometry); return changed();
+        board->geometry=std::move(geometry);
+        const auto moved=moveBoardGroupMasks(d,id,before,boardTransform(board));
+        return moved.ok() ? changed() : moved;
     });
 }
 
@@ -219,6 +266,13 @@ DocumentEditResult DocumentEditor::duplicateArtboard(const std::string &id, std:
             if (const auto *staticSource = staticLayerSource(layer)) add(staticSource->assetId);
             else for (const auto &frame : d.frames)
                 if (const auto *key = findKeyframe(frame, layerProperties(layer).id)) add(key->assetId);
+            if (const auto *video=std::get_if<VideoLayer>(&layer))
+                for (const auto &frame:video->playback.editedFrames) add(frame.assetId);
+            if (const auto *video=std::get_if<DynamicBitmapLayer>(&layer))
+            {
+                for (const auto &frame:video->originalFrames) add(frame.assetId);
+                if (video->sourceFootage) for (const auto &id:video->sourceFootage->frames) add(id);
+            }
         }
         const auto assetCount = d.assets.size();
         for (std::size_t i = 0; i < assetCount; ++i) {
@@ -243,6 +297,13 @@ DocumentEditResult DocumentEditor::duplicateArtboard(const std::string &id, std:
             layerProperties(clone).artboardId = replacementId;
             if (auto *staticSource = staticLayerSource(clone))
                 staticSource->assetId = assetIds.at(staticSource->assetId);
+            if (auto *video=std::get_if<VideoLayer>(&clone))
+                for (auto &frame:video->playback.editedFrames) frame.assetId=assetIds.at(frame.assetId);
+            if (auto *video=std::get_if<DynamicBitmapLayer>(&clone))
+            {
+                for (auto &frame:video->originalFrames) frame.assetId=assetIds.at(frame.assetId);
+                if (video->sourceFootage) for (auto &id:video->sourceFootage->frames) id=assetIds.at(id);
+            }
             d.layers.push_back(std::move(clone));
         }
         for (auto &frame : d.frames) {
@@ -253,6 +314,14 @@ DocumentEditResult DocumentEditor::duplicateArtboard(const std::string &id, std:
             }
             std::sort(frame.keyframes.begin(), frame.keyframes.end(),
                       [](const Keyframe &a, const Keyframe &b) { return a.layerId < b.layerId; });
+        }
+        const auto originalGuideCount=d.relations.guides.size();
+        for (std::size_t i=0;i<originalGuideCount;++i) {
+            if (d.relations.guides[i].artboardId!=id) continue;
+            auto guide=d.relations.guides[i];guide.id=replacementId+":guide:"+guide.id;guide.artboardId=replacementId;
+            if (std::ranges::any_of(d.relations.guides,[&](const auto &existing){return existing.id==guide.id;}))
+                return DocumentEditResult{DocumentEditCode::InvalidArgument,false,"relations.guides","duplicated guide id already exists"};
+            d.relations.guides.push_back(std::move(guide));
         }
         d.artboards.insert(d.artboards.begin() + std::ptrdiff_t(position), std::move(copy));
         return changed();
@@ -288,6 +357,7 @@ DocumentEditResult DocumentEditor::removeArtboard(const std::string &id, Artboar
                 std::erase_if(frame.keyframes, [&](const Keyframe &key) { return !findLayer(d, key.layerId); });
             std::erase_if(d.frames, [](const Frame &frame) { return frame.keyframes.empty(); });
         }
+        std::erase_if(d.relations.guides,[&](const DocumentGuide &guide){return guide.artboardId==id;});
         std::erase_if(d.artboards, [&](const Artboard &value) { return value.id == id; });
         if (d.publicationMetadata) {
             auto &metadata = *d.publicationMetadata;

@@ -222,6 +222,7 @@ private:
 };
 
 struct LimitTotals {
+    std::uint64_t scene3DBytes = 0;
     std::uint64_t selectionTiles = 0;
     std::uint64_t selectionDenseBytes = 0;
     std::uint64_t embeddedCanvasBytes = 0;
@@ -250,6 +251,7 @@ struct LimitTotals {
     std::uint64_t layerFilters = 0;
     std::uint64_t fillGradientStops = 0;
     std::uint64_t layerStyles = 0;
+    std::uint64_t nativeColorBytes = 0, colorProfileBytes = 0;
     std::uint64_t maskStackEntries = 0;
     std::uint64_t posePeople = 0, poseExpressions = 0, poseDeltas = 0;
     std::uint64_t semanticClasses = 0, semanticRegions = 0, semanticEntries = 0;
@@ -387,6 +389,18 @@ IiscError checkDocumentLimits(const Document &document,
         return makeError(IiscErrorCode::LimitExceeded, 0,
                          "layer count exceeds the configured limit");
     }
+    if (document.notes.size() > limits.maximumDocumentNotes ||
+        document.notes.size() > std::numeric_limits<std::uint32_t>::max())
+        return makeError(IiscErrorCode::LimitExceeded, 0, "document note count exceeds the configured limit");
+    if (document.countGroups.size()>limits.maximumDocumentCountGroups ||
+        document.countGroups.size()>std::numeric_limits<std::uint32_t>::max())
+        return makeError(IiscErrorCode::LimitExceeded,0,"document count group count exceeds the configured limit");
+    std::uint64_t countMarkers=0;
+    for (const auto &group:document.countGroups) {
+        if (group.markers.size()>limits.maximumDocumentCountMarkers-countMarkers)
+            return makeError(IiscErrorCode::LimitExceeded,0,"document count marker count exceeds the configured limit");
+        countMarkers+=group.markers.size();
+    }
     if (document.frames.size() > limits.maximumFrames) {
         return makeError(IiscErrorCode::LimitExceeded, 0,
                          "owned frame count exceeds the configured limit");
@@ -407,6 +421,28 @@ IiscError checkDocumentLimits(const Document &document,
     }
 
     LimitTotals totals;
+    for (const auto &note : document.notes)
+        for (const auto *value : {&note.id, &note.text, &note.author})
+            if (auto error=trackString(*value,limits,totals); error.code!=IiscErrorCode::None) return error;
+    for (const auto &group:document.countGroups) {
+        for (const auto *value:{&group.id,&group.name})
+            if (auto error=trackString(*value,limits,totals);error.code!=IiscErrorCode::None) return error;
+        for (const auto &marker:group.markers)
+            if (auto error=trackString(marker.id,limits,totals);error.code!=IiscErrorCode::None) return error;
+    }
+    if (document.measurementScale)
+        if (auto error=trackString(document.measurementScale->logicalUnit,limits,totals);error.code!=IiscErrorCode::None) return error;
+    if (document.workPathAssetId)
+        if (auto error=trackString(*document.workPathAssetId,limits,totals);error.code!=IiscErrorCode::None) return error;
+    if (document.colorEncoding) {
+        for (const auto *profile:{&document.colorEncoding->working,&document.colorEncoding->preview}) {
+            if (auto error=trackString(profile->id,limits,totals);error.code!=IiscErrorCode::None) return error;
+            if (!addWithin(totals.colorProfileBytes,profile->bytes.size(),limits.maximumColorProfileBytes))
+                return makeError(IiscErrorCode::LimitExceeded,0,"document color profiles exceed the configured limit");
+        }
+        for (const auto &ink:document.colorEncoding->channels)
+            if (auto error=trackString(ink.name,limits,totals);error.code!=IiscErrorCode::None) return error;
+    }
     if (!addWithin(totals.stringBytes, timelineStringBytes, limits.maximumTotalStringBytes))
         return makeError(IiscErrorCode::LimitExceeded, 0, "document string bytes exceed the configured limits");
     for (const auto &media : document.sequenceMedia)
@@ -418,7 +454,8 @@ IiscError checkDocumentLimits(const Document &document,
         relations.groups.memberships().size() > limits.maximumLayers ||
         relations.links.edges().size() > limits.maximumLayerLinks ||
         relations.locks.layers().size() > limits.maximumLayers ||
-        relations.locks.groups().size() > limits.maximumLayerGroups)
+        relations.locks.groups().size() > limits.maximumLayerGroups ||
+        relations.slices.size() > limits.maximumLayerSlices || relations.guides.size() > limits.maximumGuides)
         return makeError(IiscErrorCode::LimitExceeded, 0, "selection or relationship count exceeds the configured limit");
     const auto track = [&](const std::string &value) { return trackString(value, limits, totals); };
     for (const auto &channel : relations.selections.channels()) {
@@ -431,16 +468,27 @@ IiscError checkDocumentLimits(const Document &document,
     for (const auto &group : relations.groups.groups()) {
         for (const auto *value : {&group.id,&group.name,&group.parentId,&group.emptyAboveLayerId})
             if (auto error=track(*value); error.code!=IiscErrorCode::None) return error;
+        if (group.vectorMask)
+            if (auto error=track(group.vectorMask->assetId); error.code!=IiscErrorCode::None) return error;
         if (group.mask && (!group.mask->coverage ||
             !addWithin(totals.selectionTiles,group.mask->coverage->tile_count(),limits.maximumSelectionTiles) ||
             !addWithin(totals.selectionDenseBytes,group.mask->coverage->dense_bytes(),limits.maximumSelectionDenseBytes)))
             return makeError(IiscErrorCode::LimitExceeded, 0, "group mask exceeds the configured limit");
+        if (group.appearance.styles.effects.size()>limits.maximumStylesPerLayer ||
+            !addWithin(totals.layerStyles,group.appearance.styles.effects.size(),limits.maximumTotalLayerStyles))
+            return makeError(IiscErrorCode::LimitExceeded, 0, "group styles exceed the configured limit");
     }
     for (const auto &membership : relations.groups.memberships())
         for (const auto *value : {&membership.layerId,&membership.groupId})
             if (auto error=track(*value); error.code!=IiscErrorCode::None) return error;
     for (const auto &link : relations.links.edges())
         for (const auto *value : {&link.first,&link.second})
+            if (auto error=track(*value); error.code!=IiscErrorCode::None) return error;
+    for (const auto &slice : relations.slices)
+        for (const auto *value : {&slice.id,&slice.layerId})
+            if (auto error=track(*value); error.code!=IiscErrorCode::None) return error;
+    for (const auto &guide : relations.guides)
+        for (const auto *value : {&guide.id,&guide.artboardId})
             if (auto error=track(*value); error.code!=IiscErrorCode::None) return error;
     for (const auto *entries : {&relations.locks.layers(),&relations.locks.groups()})
         for (const auto &entry : *entries)
@@ -540,6 +588,21 @@ IiscError checkDocumentLimits(const Document &document,
             continue;
         }
         if (const auto *raster = std::get_if<RasterAsset>(&asset)) {
+            if (raster->textSource) for (const auto* text:{&raster->textSource->text,&raster->textSource->fontFamily})
+                if (auto error=trackString(*text,limits,totals);error.code!=IiscErrorCode::None) return error;
+            if (raster->scene3D && !addWithin(totals.scene3DBytes,raster->scene3D->size(),
+                    std::min(limits.maximumScene3DBytes,limits.maximumContainerBytes)))
+                return makeError(IiscErrorCode::LimitExceeded,0,"3D source archives exceed the configured byte limit");
+            if (raster->nativeColor &&
+                (!addWithin(totals.nativeColorBytes,raster->nativeColor->samples.size(),limits.maximumNativeColorBytes) ||
+                 raster->nativeColor->preview.size()>std::numeric_limits<std::uint64_t>::max()/4 ||
+                 !addWithin(totals.nativeColorBytes,std::uint64_t(raster->nativeColor->preview.size())*4,limits.maximumNativeColorBytes)))
+                return makeError(IiscErrorCode::LimitExceeded,0,"native color channels exceed the configured byte limit");
+            if (raster->nativeMask &&
+                (!addWithin(totals.nativeColorBytes,raster->nativeMask->samples.size(),limits.maximumNativeColorBytes) ||
+                 raster->nativeMask->preview.size()>std::numeric_limits<std::uint64_t>::max()/4 ||
+                 !addWithin(totals.nativeColorBytes,std::uint64_t(raster->nativeMask->preview.size())*4,limits.maximumNativeColorBytes)))
+                return makeError(IiscErrorCode::LimitExceeded,0,"native mask coverage exceeds the configured byte limit");
             const std::uint64_t pixels = raster->pixels.pixels.size();
             if (!addWithin(totals.rasterPixels,
                            pixels,
@@ -797,10 +860,28 @@ IiscError checkDocumentLimits(const Document &document,
             || !addWithin(totals.motionKeyframes, properties.motion.size(), limits.maximumTotalMotionKeyframes)) {
             return makeError(IiscErrorCode::LimitExceeded, 0, "motion key count exceeds the configured limit");
         }
-        if (const auto *video=std::get_if<VideoLayer>(&layer);
-            video && (video->playback.frameMap.size()>std::numeric_limits<std::uint32_t>::max() ||
-                !addWithin(totals.videoFrameMappings,video->playback.frameMap.size(),limits.maximumTotalVideoFrameMappings))) {
-            return makeError(IiscErrorCode::LimitExceeded,0,"video frame mapping exceeds the configured limit");
+        if (const auto *video=std::get_if<VideoLayer>(&layer)) {
+            if (video->playback.frameMap.size()>std::numeric_limits<std::uint32_t>::max() ||
+                video->playback.editedFrames.size()>std::numeric_limits<std::uint32_t>::max() ||
+                !addWithin(totals.videoFrameMappings,video->playback.frameMap.size(),limits.maximumTotalVideoFrameMappings) ||
+                !addWithin(totals.videoFrameMappings,video->playback.editedFrames.size(),limits.maximumTotalVideoFrameMappings))
+                return makeError(IiscErrorCode::LimitExceeded,0,"video frame mapping exceeds the configured limit");
+            for (const auto &entry:video->playback.editedFrames)
+                if (auto error=trackString(entry.assetId,limits,totals);error.code!=IiscErrorCode::None) return error;
+        }
+        if (const auto *video=std::get_if<DynamicBitmapLayer>(&layer)) {
+            if (video->originalFrames.size()>std::numeric_limits<std::uint32_t>::max() ||
+                !addWithin(totals.videoFrameMappings,video->originalFrames.size(),limits.maximumTotalVideoFrameMappings))
+                return makeError(IiscErrorCode::LimitExceeded,0,"original video frames exceed the configured limit");
+            for (const auto &entry:video->originalFrames)
+                if (auto error=trackString(entry.assetId,limits,totals);error.code!=IiscErrorCode::None) return error;
+            if (video->sourceFootage) {
+                if (video->sourceFootage->frames.size()>std::numeric_limits<std::uint32_t>::max() ||
+                    !addWithin(totals.videoFrameMappings,video->sourceFootage->frames.size(),limits.maximumTotalVideoFrameMappings))
+                    return makeError(IiscErrorCode::LimitExceeded,0,"original video footage exceeds the configured limit");
+                for (const auto &id:video->sourceFootage->frames)
+                    if (auto error=trackString(id,limits,totals);error.code!=IiscErrorCode::None) return error;
+            }
         }
         for (const std::string *value : {&properties.id, &properties.name}) {
             if (IiscError error = trackString(*value, limits, totals);
@@ -1331,6 +1412,26 @@ bool sameRasterPixels(const RasterLayer &left, const RasterLayer &right)
         && left.pixels == right.pixels;
 }
 
+bool sameScene3D(const RasterAsset &left,const RasterAsset &right)
+{
+    return left.scene3D==right.scene3D || (left.scene3D && right.scene3D && *left.scene3D==*right.scene3D);
+}
+bool sameTextSource(const RasterAsset &left,const RasterAsset &right)
+{
+    return left.textSource==right.textSource ||
+        (left.textSource && right.textSource && *left.textSource==*right.textSource);
+}
+bool sameNativeColor(const RasterAsset &left,const RasterAsset &right)
+{
+    return left.nativeColor==right.nativeColor ||
+        (left.nativeColor && right.nativeColor && *left.nativeColor==*right.nativeColor);
+}
+bool sameNativeMask(const RasterAsset &left,const RasterAsset &right)
+{
+    return left.nativeMask==right.nativeMask ||
+        (left.nativeMask && right.nativeMask && *left.nativeMask==*right.nativeMask);
+}
+
 bool unchangedAsset(const Asset &asset, const Document *previous)
 {
     const Asset *prior = previous ? findAsset(*previous, assetId(asset)) : nullptr;
@@ -1392,7 +1493,9 @@ bool unchangedAsset(const Asset &asset, const Document *previous)
         return pose->viewport.width==old.viewport.width && pose->viewport.height==old.viewport.height && pose->people==old.people;
     }
     if (const auto *raster = std::get_if<RasterAsset>(&asset)) {
-        return sameRasterPixels(raster->pixels, std::get<RasterAsset>(*prior).pixels);
+        const auto &old=std::get<RasterAsset>(*prior);
+        return sameScene3D(*raster,old) && sameNativeColor(*raster,old) && sameNativeMask(*raster,old) && sameTextSource(*raster,old) &&
+            sameRasterPixels(raster->pixels,old.pixels);
     }
     if (const auto *video = std::get_if<VideoAsset>(&asset)) {
         const auto &priorVideo = std::get<VideoAsset>(*prior);
@@ -1439,6 +1542,77 @@ void writeDocumentHeader(ByteWriter &writer, const Document &document, bool work
         writer.writeU32(document.pixelAspectRatio.numerator);
         writer.writeU32(document.pixelAspectRatio.denominator);
     }
+    if (document.formatVersion.minor>=33) {
+        writer.writeU8(document.pixelsPerInch ? 1 : 0);
+        if (document.pixelsPerInch) writer.writeDouble(*document.pixelsPerInch);
+    }
+    if (document.formatVersion.minor>=38) {
+        writer.writeU8(document.measurementScale ? 1 : 0);
+        if (document.measurementScale) {
+            writer.writeDouble(document.measurementScale->pixelLength);
+            writer.writeDouble(document.measurementScale->logicalLength);
+            writer.writeString(document.measurementScale->logicalUnit);
+        }
+    }
+    if (document.formatVersion.minor>=39) {
+        writer.writeU8(document.workPathAssetId ? 1 : 0);
+        if (document.workPathAssetId) {
+            writer.writeString(*document.workPathAssetId);
+            writer.writeI32(document.workPathOrigin.x);writer.writeI32(document.workPathOrigin.y);
+            const auto &t=document.workPathTransform;
+            writer.writeDouble(t.m11);writer.writeDouble(t.m12);writer.writeDouble(t.m21);
+            writer.writeDouble(t.m22);writer.writeDouble(t.translationX);writer.writeDouble(t.translationY);
+        }
+    }
+    if (document.formatVersion.minor>=42) {
+        writer.writeU8(document.colorEncoding.has_value());
+        if (document.colorEncoding) {
+            const auto &value=*document.colorEncoding;
+            writer.writeU8(static_cast<std::uint8_t>(value.model));
+            writer.writeU8(static_cast<std::uint8_t>(value.depth));
+            writer.writeU8(static_cast<std::uint8_t>(value.intent));
+            writer.writeU8(value.blackPointCompensation);
+            for (const auto *profile:{&value.working,&value.preview}) {
+                writer.writeString(profile->id);writer.writeU64(profile->bytes.size());writer.writeBytes(profile->bytes);
+            }
+            if (document.formatVersion.minor>=44) {
+                writer.writeU8(static_cast<std::uint8_t>(value.channels.size()));
+                for (const auto &ink:value.channels) {
+                    writer.writeU8(static_cast<std::uint8_t>(ink.kind));
+                    writer.writeString(ink.name);
+                    for (const auto component:ink.lab) writer.writeDouble(component);
+                    writer.writeU32(static_cast<std::uint32_t>(ink.curve.size()));
+                    for (const auto &point:ink.curve) {writer.writeDouble(point.input);writer.writeDouble(point.output);}
+                }
+            }
+        }
+    }
+    if (document.formatVersion.minor>=48) {
+        writer.writeU8(!document.notes.empty());
+        if (!document.notes.empty()) {
+            writer.writeU32(static_cast<std::uint32_t>(document.notes.size()));
+            for (const auto &note : document.notes) {
+                writer.writeString(note.id); writer.writeString(note.text); writer.writeString(note.author);
+                writer.writeDouble(note.x); writer.writeDouble(note.y);
+                writer.writeU8(note.iconArgb.has_value());
+                if (note.iconArgb) writer.writeU32(*note.iconArgb);
+            }
+        }
+    }
+    if (document.formatVersion.minor>=49) {
+        writer.writeU8(!document.countGroups.empty());
+        if (!document.countGroups.empty()) {
+            writer.writeU32(static_cast<std::uint32_t>(document.countGroups.size()));
+            for (const auto &group:document.countGroups) {
+                writer.writeString(group.id);writer.writeString(group.name);writer.writeU32(group.colorArgb);
+                writer.writeU8(group.markerSize);writer.writeU8(group.labelSize);writer.writeU8(group.visible);
+                writer.writeU32(static_cast<std::uint32_t>(group.markers.size()));
+                for (const auto &marker:group.markers) {
+                    writer.writeString(marker.id);writer.writeDouble(marker.x);writer.writeDouble(marker.y);
+                }
+            }
+        }
+    }
     writer.writeU32(static_cast<std::uint32_t>(document.assets.size()));
 }
 
@@ -1474,8 +1648,33 @@ void writeSelectionLayerRelations(ByteWriter &writer, const SelectionLayerRelati
                 writer.writeU8(group.mask->enabled ? 1 : 0); writer.writeU8(group.mask->inverted ? 1 : 0);
                 writer.writeDouble(group.mask->density);
                 writeTiledMask(writer, *group.mask->coverage);
+                if (version.minor >= 45) {
+                    const auto &t=group.mask->transform;
+                    writer.writeDouble(t.m11);writer.writeDouble(t.m12);
+                    writer.writeDouble(t.m21);writer.writeDouble(t.m22);
+                    writer.writeDouble(t.translationX);writer.writeDouble(t.translationY);
+                }
             }
             writer.writeString(group.emptyAboveLayerId);
+        }
+        if (version.minor>=41) {
+            const auto &g=group.appearance;
+            writer.writeU8(g!=LayerGroupAppearance{});
+            if (g!=LayerGroupAppearance{}) {
+                writer.writeDouble(g.opacity); writer.writeU8(encodedBlendMode(g.blendMode));
+                LayerAppearance a; a.fillOpacity=g.fillOpacity; a.blendClippedAsGroup=g.blendClippedAsGroup;
+                a.blendIf=g.blendIf; a.styles=g.styles;
+                writeLayerAppearance(writer,a,version);
+            }
+        }
+        if (version.minor>=47) {
+            writer.writeU8(group.vectorMask.has_value());
+            if (group.vectorMask) {
+                // Reuse the canonical mask encoding while keeping the new
+                // attachment versioned independently from group appearance.
+                LayerAppearance descriptor;descriptor.vectorMask=group.vectorMask;
+                writeLayerAppearance(writer,descriptor,version);
+            }
         }
     }
     writer.writeU32(static_cast<std::uint32_t>(value.groups.memberships().size()));
@@ -1485,6 +1684,17 @@ void writeSelectionLayerRelations(ByteWriter &writer, const SelectionLayerRelati
     for (const auto *entries : {&value.locks.layers(),&value.locks.groups()}) {
         writer.writeU32(static_cast<std::uint32_t>(entries->size()));
         for (const auto &entry : *entries) { writer.writeString(entry.id); writer.writeU8(static_cast<std::uint8_t>(entry.flags)); }
+    }
+    if (version.minor >= 32) {
+        writer.writeU32(static_cast<std::uint32_t>(value.slices.size()));
+        for (const auto &slice : value.slices) { writer.writeString(slice.id); writer.writeString(slice.layerId); }
+    }
+    if (version.minor >= 35) {
+        writer.writeU32(static_cast<std::uint32_t>(value.guides.size()));
+        for (const auto &guide:value.guides) {
+            writer.writeString(guide.id);writer.writeU8(static_cast<std::uint8_t>(guide.orientation));
+            writer.writeDouble(guide.position);writer.writeString(guide.artboardId);
+        }
     }
 }
 
@@ -1521,6 +1731,34 @@ void writeAsset(ByteWriter &writer,const Asset &asset,FormatVersion version,
         writer.writeU32(linked->frame); writer.writeU64(linked->document.size()); writer.writeBytes(linked->document);
     } else if (const auto *raster = std::get_if<RasterAsset>(&asset)) {
         writeRaster(writer, raster->pixels, compress, separateRasters);
+        if (version.minor>=34) {
+            writer.writeU8(raster->scene3D ? 1 : 0);
+            if (raster->scene3D) {writer.writeU64(raster->scene3D->size());writer.writeBytes(*raster->scene3D);}
+        }
+        if (version.minor>=42) {
+            writer.writeU8(bool(raster->nativeColor));
+            if (raster->nativeColor) {
+                const auto &color=*raster->nativeColor;
+                writer.writeU8(color.alpha);writer.writeU64(color.samples.size());writer.writeBytes(color.samples);
+                writer.writeU64(color.preview.size());for (const auto pixel:color.preview) writer.writeU32(pixel);
+            }
+        }
+        if (version.minor>=43) {
+            writer.writeU8(bool(raster->nativeMask));
+            if (raster->nativeMask) {
+                const auto &mask=*raster->nativeMask;
+                writer.writeU8(static_cast<std::uint8_t>(mask.depth));
+                writer.writeU64(mask.samples.size());writer.writeBytes(mask.samples);
+                writer.writeU64(mask.preview.size());for (const auto pixel:mask.preview) writer.writeU32(pixel);
+            }
+        }
+        if (version.minor>=50) {
+            writer.writeU8(bool(raster->textSource));
+            if (raster->textSource) {
+                writer.writeString(raster->textSource->text);writer.writeString(raster->textSource->fontFamily);
+                writer.writeDouble(raster->textSource->fontSize);writer.writeU32(raster->textSource->argb);
+            }
+        }
     } else if (const auto *mlsd = std::get_if<MlsdAsset>(&asset)) {
         writer.writeI32(mlsd->viewport.width); writer.writeI32(mlsd->viewport.height);
         writer.writeU32(static_cast<std::uint32_t>(mlsd->segments.size()));
@@ -1602,7 +1840,8 @@ void writePayload(ByteWriter &writer, const Document &document,
                   std::string_view forceAsset = {},
                   const std::set<std::string_view> *rasterEdits = nullptr,
                   bool portableRecords = false,
-                  const SerializationLimits &limits = {})
+                  const SerializationLimits &limits = {},
+                  const FormatVersion *previousFormat = nullptr)
 {
     const auto record = [&](detail::RecordKind kind, std::string id = {},
                             std::uint32_t position = 0) {
@@ -1612,10 +1851,29 @@ void writePayload(ByteWriter &writer, const Document &document,
     };
     writeDocumentHeader(writer, document, records != nullptr);
     record(detail::RecordKind::Header);
+    // A metadata transaction can borrow the current document as its previous
+    // value while carrying the pre-edit model version separately.
+    const auto *priorFormat = previousFormat ? previousFormat
+        : (previous ? &previous->formatVersion : nullptr);
     std::uint32_t assetPosition = 0;
     for (const Asset &asset : document.assets) {
-        if (records && ((rasterEdits && rasterEdits->contains(assetId(asset))) ||
-                        (assetId(asset) != forceAsset && unchangedAsset(asset, previous)))) {
+        const bool requiresSceneTag=priorFormat &&
+            (priorFormat->minor>=34)!=(document.formatVersion.minor>=34) &&
+            std::holds_alternative<RasterAsset>(asset);
+        const bool requiresNativeColorTag=priorFormat &&
+            (priorFormat->minor>=42)!=(document.formatVersion.minor>=42) &&
+            std::holds_alternative<RasterAsset>(asset);
+        const bool requiresNativeMaskTag=priorFormat &&
+            (priorFormat->minor>=43)!=(document.formatVersion.minor>=43) &&
+            std::holds_alternative<RasterAsset>(asset);
+        // Every 1.50 raster record has a text-presence byte, even when no
+        // text is present. A version transition must rewrite older records.
+        const bool requiresTextTag=priorFormat &&
+            (priorFormat->minor>=50)!=(document.formatVersion.minor>=50) &&
+            std::holds_alternative<RasterAsset>(asset);
+        if (records && !requiresSceneTag && !requiresNativeColorTag && !requiresNativeMaskTag && !requiresTextTag &&
+            ((rasterEdits && rasterEdits->contains(assetId(asset))) ||
+             (assetId(asset) != forceAsset && unchangedAsset(asset, previous)))) {
             records->push_back({detail::RecordKind::Asset, assetId(asset), assetPosition++, std::nullopt});
             continue;
         }
@@ -1733,8 +1991,31 @@ void writePayload(ByteWriter &writer, const Document &document,
                     writer.writeU32(static_cast<std::uint32_t>(video->playback.frameMap.size()));
                     for (const auto &entry : video->playback.frameMap) writeOptionalU32(writer,entry);
                 }
+                if (document.formatVersion.minor>=36) {
+                    writer.writeU32(static_cast<std::uint32_t>(video->playback.editedFrames.size()));
+                    for (const auto &entry:video->playback.editedFrames) {
+                        writer.writeU32(entry.offset);writer.writeString(entry.assetId);
+                    }
+                }
             }
         }
+        if (document.formatVersion.minor>=37)
+            if (const auto *video=std::get_if<DynamicBitmapLayer>(&layer)) {
+                writer.writeU32(static_cast<std::uint32_t>(video->originalFrames.size()));
+                for (const auto &entry:video->originalFrames) {
+                    writer.writeU32(entry.offset);writer.writeString(entry.assetId);
+                }
+            }
+        if (document.formatVersion.minor>=40)
+            if (const auto *video=std::get_if<DynamicBitmapLayer>(&layer)) {
+                writer.writeU8(video->sourceFootage ? 1 : 0);
+                if (video->sourceFootage) {
+                    writer.writeU32(video->sourceFootage->frameRate.numerator);
+                    writer.writeU32(video->sourceFootage->frameRate.denominator);
+                    writer.writeU32(static_cast<std::uint32_t>(video->sourceFootage->frames.size()));
+                    for (const auto &id:video->sourceFootage->frames) writer.writeString(id);
+                }
+            }
         record(detail::RecordKind::Layer, properties.id, static_cast<std::uint32_t>(layerIndex));
     }
     if (document.formatVersion.minor >= 2) {
@@ -1892,6 +2173,14 @@ public:
         readHeader(document, version);
 
         const std::uint32_t assetCount = limitedCount(m_limits.maximumAssets, "asset");
+        // Every supported asset needs a tag, an identifier-length field and
+        // at least one four-byte payload field (the smallest is an empty
+        // chunked-raster count). A checksummed container claiming more assets
+        // than can physically fit is structurally invalid; reject it before
+        // reserving memory or interpreting following layer bytes as assets.
+        constexpr std::uint64_t minimumAssetBytes = 1 + 4 + 4;
+        if (assetCount > m_reader.remaining() / minimumAssetBytes)
+            m_reader.fail(IiscErrorCode::InvalidData, "asset count cannot fit in the payload");
         document.assets.reserve(assetCount);
         for (std::uint32_t index = 0; index < assetCount; ++index) {
             document.assets.push_back(readAsset(version));
@@ -2009,6 +2298,77 @@ public:
         document.timeline.frameCount = m_reader.readU32();
         if (version.minor>=27)
             document.pixelAspectRatio={m_reader.readU32(),m_reader.readU32()};
+        if (version.minor>=33) {
+            const auto present=m_reader.readU8();
+            if (present>1) m_reader.fail(IiscErrorCode::InvalidData,"invalid physical resolution presence tag");
+            if (present) document.pixelsPerInch=m_reader.readDouble();
+        }
+        if (version.minor>=38 && readBoolean())
+            document.measurementScale=DocumentMeasurementScale{m_reader.readDouble(),m_reader.readDouble(),readString()};
+        if (version.minor>=39 && readBoolean()) {
+            document.workPathAssetId=readString();
+            document.workPathOrigin={m_reader.readI32(),m_reader.readI32()};
+            document.workPathTransform={m_reader.readDouble(),m_reader.readDouble(),m_reader.readDouble(),
+                m_reader.readDouble(),m_reader.readDouble(),m_reader.readDouble()};
+        }
+        if (version.minor>=42 && readBoolean()) {
+            DocumentColorEncoding value;
+            value.model=static_cast<DocumentColorModel>(m_reader.readU8());
+            value.depth=static_cast<DocumentSampleDepth>(m_reader.readU8());
+            value.intent=static_cast<DocumentRenderingIntent>(m_reader.readU8());
+            value.blackPointCompensation=readBoolean();
+            for (auto *profile:{&value.working,&value.preview}) {
+                profile->id=readString();const auto size=m_reader.readU64();
+                addTotal(m_totals.colorProfileBytes,size,m_limits.maximumColorProfileBytes,"color profile bytes");
+                if (size>m_limits.maximumContainerBytes) m_reader.fail(IiscErrorCode::LimitExceeded,"color profile exceeds container limit");
+                const auto bytes=m_reader.readBytes(size);profile->bytes.assign(bytes.begin(),bytes.end());
+            }
+            if (version.minor>=44) {
+                const auto count=m_reader.readU8();
+                if (count>56) m_reader.fail(IiscErrorCode::LimitExceeded,"spot ink count exceeds its limit");
+                value.channels.reserve(count);
+                for (unsigned i=0;i<count;++i) {
+                    DocumentColorChannel ink;ink.kind=static_cast<DocumentChannelKind>(m_reader.readU8());ink.name=readString();
+                    for (auto &component:ink.lab) component=m_reader.readDouble();
+                    const auto points=m_reader.readU32();
+                    if (points>1024) m_reader.fail(IiscErrorCode::LimitExceeded,"spot ink curve exceeds its limit");
+                    ink.curve.reserve(points);
+                    for (std::uint32_t p=0;p<points;++p) ink.curve.push_back({m_reader.readDouble(),m_reader.readDouble()});
+                    value.channels.push_back(std::move(ink));
+                }
+            }
+            document.colorEncoding=std::move(value);
+        }
+        if (version.minor>=48 && readBoolean()) {
+            const auto count=limitedCount(m_limits.maximumDocumentNotes,"document note");
+            if (!count) m_reader.fail(IiscErrorCode::InvalidData,"empty document note collection is noncanonical");
+            requireCollectionBytes(count,29);
+            document.notes.reserve(count);
+            for (std::uint32_t i=0; i<count; ++i) {
+                DocumentNote note;
+                note.id=readString(); note.text=readString(); note.author=readString();
+                note.x=m_reader.readDouble(); note.y=m_reader.readDouble();
+                if (readBoolean()) note.iconArgb=m_reader.readU32();
+                document.notes.push_back(std::move(note));
+            }
+        }
+        if (version.minor>=49 && readBoolean()) {
+            const auto groups=limitedCount(m_limits.maximumDocumentCountGroups,"document count group");
+            if (!groups) m_reader.fail(IiscErrorCode::InvalidData,"empty document count collection is noncanonical");
+            requireCollectionBytes(groups,19);
+            document.countGroups.reserve(groups);std::uint64_t totalMarkers=0;
+            for (std::uint32_t i=0;i<groups;++i) {
+                DocumentCountGroup group;group.id=readString();group.name=readString();group.colorArgb=m_reader.readU32();
+                group.markerSize=m_reader.readU8();group.labelSize=m_reader.readU8();group.visible=readBoolean();
+                const auto markers=limitedCount(m_limits.maximumDocumentCountMarkers,"document count marker");
+                if (markers>m_limits.maximumDocumentCountMarkers-totalMarkers)
+                    m_reader.fail(IiscErrorCode::LimitExceeded,"document count marker count exceeds the configured limit");
+                totalMarkers+=markers;requireCollectionBytes(markers,20);group.markers.reserve(markers);
+                for (std::uint32_t j=0;j<markers;++j)
+                    group.markers.push_back({readString(),m_reader.readDouble(),m_reader.readDouble()});
+                document.countGroups.push_back(std::move(group));
+            }
+        }
 
         std::uint64_t canvasPixels = 0;
         if (!pixelCountWithin(document.extent.width,
@@ -2023,6 +2383,14 @@ public:
     Asset readAsset(FormatVersion version)
     {
         const std::uint8_t kind = m_reader.readU8();
+        // Reject an unknown or version-incompatible tag before consuming its
+        // untrusted identifier length. Otherwise malformed data can be reported
+        // as a string allocation/truncation error before its tag is checked.
+        constexpr std::uint16_t minimumMinor[] = {
+            0, 0, 1, 6, 8, 9, 10, 11, 11, 12, 13, 14, 15, 16, 17, 23, 25, 25,
+        };
+        if (kind >= std::size(minimumMinor) || version.minor < minimumMinor[kind])
+            m_reader.fail(IiscErrorCode::InvalidData, "unknown asset kind tag");
         const std::string id = readString();
         if (kind == 16 && version.minor >= 25) {
             FillLayerContent fill; fill.id=id; fill.extent={m_reader.readI32(),m_reader.readI32()};
@@ -2047,7 +2415,48 @@ public:
             });
             return adjustment;
         } else if (kind == 0) {
-            return RasterAsset{id, readRaster(id)};
+            RasterAsset asset{id,readRaster(id)};
+            if (version.minor>=34 && readBoolean()) {
+                const auto size=m_reader.readU64();
+                addTotal(m_totals.scene3DBytes,size,m_limits.maximumScene3DBytes,"3D source archive bytes");
+                if (size>m_limits.maximumContainerBytes) m_reader.fail(IiscErrorCode::LimitExceeded,"3D source archive exceeds the container limit");
+                const auto bytes=m_reader.readBytes(size);
+                asset.scene3D=std::make_shared<const std::vector<std::uint8_t>>(bytes.begin(),bytes.end());
+            }
+            if (version.minor>=42 && readBoolean()) {
+                NativeRasterColor color;color.alpha=readBoolean();const auto size=m_reader.readU64();
+                addTotal(m_totals.nativeColorBytes,size,m_limits.maximumNativeColorBytes,"native color bytes");
+                if (size>m_limits.maximumContainerBytes) m_reader.fail(IiscErrorCode::LimitExceeded,"native color exceeds container limit");
+                const auto samples=m_reader.readBytes(size);color.samples.assign(samples.begin(),samples.end());
+                const auto count=m_reader.readU64();
+                if (count>std::numeric_limits<std::size_t>::max()/sizeof(std::uint32_t) ||
+                    count>m_limits.maximumTotalRasterPixels)
+                    m_reader.fail(IiscErrorCode::LimitExceeded,"native preview exceeds its pixel budget");
+                addTotal(m_totals.nativeColorBytes,count*4,m_limits.maximumNativeColorBytes,"native preview bytes");
+                requireCollectionBytes(count,4);color.preview.reserve(static_cast<std::size_t>(count));
+                for (std::uint64_t i=0;i<count;++i) color.preview.push_back(m_reader.readU32());
+                asset.nativeColor=std::make_shared<const NativeRasterColor>(std::move(color));
+            }
+            if (version.minor>=43 && readBoolean()) {
+                NativeMaskCoverage mask;mask.depth=static_cast<DocumentSampleDepth>(m_reader.readU8());
+                const auto size=m_reader.readU64();
+                addTotal(m_totals.nativeColorBytes,size,m_limits.maximumNativeColorBytes,"native mask bytes");
+                if (size>m_limits.maximumContainerBytes) m_reader.fail(IiscErrorCode::LimitExceeded,"native mask exceeds container limit");
+                const auto samples=m_reader.readBytes(size);mask.samples.assign(samples.begin(),samples.end());
+                const auto count=m_reader.readU64();
+                if (count>std::numeric_limits<std::size_t>::max()/sizeof(std::uint32_t) || count>m_limits.maximumTotalRasterPixels)
+                    m_reader.fail(IiscErrorCode::LimitExceeded,"native mask preview exceeds its pixel budget");
+                addTotal(m_totals.nativeColorBytes,count*4,m_limits.maximumNativeColorBytes,"native mask preview bytes");
+                requireCollectionBytes(count,4);mask.preview.reserve(static_cast<std::size_t>(count));
+                for (std::uint64_t i=0;i<count;++i) mask.preview.push_back(m_reader.readU32());
+                asset.nativeMask=std::make_shared<const NativeMaskCoverage>(std::move(mask));
+            }
+            if (version.minor>=50 && readBoolean()) {
+                TextRasterSource source;source.text=readString();source.fontFamily=readString();
+                source.fontSize=m_reader.readDouble();source.argb=m_reader.readU32();
+                asset.textSource=std::make_shared<const TextRasterSource>(std::move(source));
+            }
+            return asset;
         } else if (kind == 15 && version.minor >= 23) {
             const auto frame = m_reader.readU32();
             const auto size = m_reader.readU64();
@@ -2175,8 +2584,31 @@ public:
                 const bool enabled=readBoolean(), inverted=readBoolean();
                 const auto density=m_reader.readDouble();
                 group.mask=LayerGroupMask{readRelationMask(),enabled,inverted,density};
+                if (version.minor >= 45) {
+                    auto &t=group.mask->transform;
+                    t.m11=m_reader.readDouble();t.m12=m_reader.readDouble();
+                    t.m21=m_reader.readDouble();t.m22=m_reader.readDouble();
+                    t.translationX=m_reader.readDouble();t.translationY=m_reader.readDouble();
+                }
             }
             if (version.minor >= 30) anchors.emplace_back(group.id,readString());
+            if (version.minor>=41 && readBoolean()) {
+                auto &g=group.appearance;
+                g.opacity=m_reader.readDouble();g.blendMode=readBlendMode(version);
+                auto a=readLayerAppearance(version);
+                if (a.clippedToBelow || a.rasterMask || a.vectorMask || a.filterMask || !a.filters.empty() ||
+                    !a.maskStack.empty() || !a.maskStackEnabled)
+                    m_reader.fail(IiscErrorCode::InvalidData,"unsupported group appearance attachments");
+                g.fillOpacity=a.fillOpacity;g.blendClippedAsGroup=a.blendClippedAsGroup;
+                g.blendIf=std::move(a.blendIf);g.styles=std::move(a.styles);
+            }
+            if (version.minor>=47 && readBoolean()) {
+                auto descriptor=readLayerAppearance(version);
+                group.vectorMask=std::move(descriptor.vectorMask);
+                descriptor.vectorMask.reset();
+                if (!group.vectorMask || descriptor!=LayerAppearance{})
+                    m_reader.fail(IiscErrorCode::InvalidData,"invalid group vector mask descriptor");
+            }
             group.mode=static_cast<LayerGroupMode>(mode); parents.emplace_back(group.id,std::move(parent));
             if (!value.groups.insert(std::move(group))) m_reader.fail(IiscErrorCode::InvalidData,"invalid or duplicate group");
         }
@@ -2208,6 +2640,27 @@ public:
                     !(kind ? value.locks.setGroup(std::move(id),static_cast<LayerLock>(flags)) :
                               value.locks.setLayer(std::move(id),static_cast<LayerLock>(flags))))
                     m_reader.fail(IiscErrorCode::InvalidData,"invalid or duplicate layer lock");
+            }
+        }
+        if (version.minor >= 32) {
+            const auto count=limitedCount(m_limits.maximumLayerSlices,"layer slice");
+            requireCollectionBytes(count,8);
+            value.slices.reserve(count);
+            for (std::uint32_t i=0;i<count;++i) {
+                auto id=readString();
+                auto layer=readString();
+                value.slices.push_back({std::move(id),std::move(layer)});
+            }
+        }
+        if (version.minor >= 35) {
+            const auto count=limitedCount(m_limits.maximumGuides,"document guide");
+            requireCollectionBytes(count,17);value.guides.reserve(count);
+            for (std::uint32_t i=0;i<count;++i) {
+                auto id=readString();const auto orientation=m_reader.readU8();const auto position=m_reader.readDouble();
+                auto artboard=readString();
+                if (orientation>static_cast<std::uint8_t>(GuideOrientation::Horizontal))
+                    m_reader.fail(IiscErrorCode::InvalidData,"invalid guide orientation");
+                value.guides.push_back({std::move(id),static_cast<GuideOrientation>(orientation),position,std::move(artboard)});
             }
         }
         return value;
@@ -3311,8 +3764,38 @@ private:
                     for (std::uint32_t index=0;index<mappedCount;++index)
                         playback.frameMap.push_back(readOptionalU32());
                 }
+                if (version.minor>=36) {
+                    const auto count=m_reader.readU32();
+                    addTotal(m_totals.videoFrameMappings,count,m_limits.maximumTotalVideoFrameMappings,"edited video frames");
+                    requireCollectionBytes(count,8);
+                    playback.editedFrames.reserve(count);
+                    for (std::uint32_t index=0;index<count;++index)
+                        playback.editedFrames.push_back({m_reader.readU32(),readString()});
+                }
                 return finish(VideoLayer{std::move(properties), std::move(source), playback});
             }
+        }
+        std::vector<DynamicVideoOriginal> originals;
+        std::optional<DynamicVideoFootage> sourceFootage;
+        // A keyframed conditioning layer can have DynamicBitmap as its
+        // representation without being a DynamicBitmapLayer. Only that
+        // concrete artwork type writes the optional original-video fields.
+        const bool dynamicBitmapArtwork=declaredKind==LayerKind::DynamicBitmap &&
+                                        kind==ContentKind::Raster && !semantic;
+        if (version.minor>=37 && dynamicBitmapArtwork) {
+            const auto count=m_reader.readU32();
+            addTotal(m_totals.videoFrameMappings,count,m_limits.maximumTotalVideoFrameMappings,"original video frames");
+            requireCollectionBytes(count,8);
+            originals.reserve(count);
+            for (std::uint32_t index=0;index<count;++index) originals.push_back({m_reader.readU32(),readString()});
+        }
+        if (version.minor>=40 && dynamicBitmapArtwork && readBoolean()) {
+            DynamicVideoFootage footage;footage.frameRate={m_reader.readU32(),m_reader.readU32()};
+            const auto count=m_reader.readU32();
+            addTotal(m_totals.videoFrameMappings,count,m_limits.maximumTotalVideoFrameMappings,"original video footage");
+            requireCollectionBytes(count,4);footage.frames.reserve(count);
+            for (std::uint32_t index=0;index<count;++index) footage.frames.push_back(readString());
+            sourceFootage=std::move(footage);
         }
         if (mlsd) { mlsd->properties=std::move(properties); mlsd->source=std::move(source); return finish(std::move(*mlsd)); }
         if (kind==ContentKind::Mlsd) m_reader.fail(IiscErrorCode::InvalidData,"MLSD content requires an MLSD layer role");
@@ -3341,7 +3824,11 @@ private:
             return finish(std::move(*semantic));
         }
         if (kind == ContentKind::Raster) {
-            return finish(makeBitmapLayer(std::move(properties), std::move(source)));
+            auto layer=makeBitmapLayer(std::move(properties), std::move(source));
+            if (auto *video=std::get_if<DynamicBitmapLayer>(&layer)) {
+                video->originalFrames=std::move(originals);video->sourceFootage=std::move(sourceFootage);
+            }
+            return finish(std::move(layer));
         }
         return finish(makeVectorLayer(std::move(properties), std::move(source)));
     }
@@ -3430,7 +3917,7 @@ bool detail::workingAssetUnchanged(const Asset &asset, const Document *previous)
 
 detail::RecordEncodeResult detail::encodeDocumentRecords(
     const Document &document, const Document *previous, SerializationLimits limits, bool separateRasters,
-    std::string_view forceAsset)
+    std::string_view forceAsset, const FormatVersion *previousFormat)
 {
     const ValidationResult validation = validate(document);
     if (!validation.ok()) {
@@ -3448,7 +3935,8 @@ detail::RecordEncodeResult detail::encodeDocumentRecords(
     RecordEncodeResult result;
     ByteWriter writer;
     try {
-        writePayload(writer, document, &result.records, previous, separateRasters, forceAsset, nullptr, false, limits);
+        writePayload(writer, document, &result.records, previous, separateRasters, forceAsset, nullptr, false,
+                     limits, previousFormat);
     } catch (const DecodeFailure &failure) {
         return {{}, makeError(failure.code, failure.offset, failure.what())};
     } catch (const std::bad_alloc &) {

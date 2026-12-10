@@ -129,11 +129,95 @@ void emptyGroupAnchorRoundTrip() {
            "clear the reference when its layer is deleted");
     expect(!tree.setEmptyGroupAnchor("missing", "base"), "reject an absent group");
 }
+
+// Group transforms and links are versioned values, and their composition must
+// survive codec, history, canvas geometry and independent artboard movement.
+void transformedGroupMaskAndLinks() {
+    auto document=sample();
+    auto coverage=TiledMask::fromRaster({{0,0},{2,2}},{0,0},RasterMask{{2,2},{255,0,0,255}});
+    expect(coverage.ok(),"prepare affine mask coverage");
+    if (!coverage.ok()) return;
+    LayerGroupMask mask{std::make_shared<TiledMask>(coverage.mask)};
+    auto invalid=mask;invalid.transform.m22=0;
+    expect(!document.relations.groups.setMask("group",invalid),"reject a singular group mask transform");
+    expect(document.relations.groups.setMask("group",mask),"install an identity group mask");
+    auto legacy=document;legacy.formatVersion.minor=44;
+    auto legacyBytes=encodeIisc(legacy);
+    auto legacyRead=legacyBytes.ok() ? decodeIisc(legacyBytes.bytes) : IiscDecodeResult{};
+    expect(legacyRead.ok() && legacyRead.document.relations.groups.find("group")->mask->transform.m11==1,
+           "read legacy group masks with identity transforms");
+    mask.transform.translationX=1;
+    DocumentHistory history(document);
+    auto relations=document.relations;
+    expect(relations.groups.setMask("group",mask) && history.setSelectionLayerRelations(relations).changed,
+           "publish an affine group mask");
+    const auto rendered=renderFrame(document,0);
+    expect(rendered.ok() && rendered.pixels.pixels[0]==0xff808080 && rendered.pixels.pixels[1]!=0xff808080 &&
+           rendered.pixels.pixels[2]==0xff808080 && rendered.pixels.pixels[3]==0xff808080,
+           "group coverage follows its affine transform");
+    const auto saved=encodeIisc(document);
+    const auto loaded=saved.ok() ? decodeIisc(saved.bytes) : IiscDecodeResult{};
+    expect(loaded.ok() && loaded.document.relations==document.relations &&
+           renderFrame(loaded.document,0).pixels.pixels==rendered.pixels.pixels,
+           "round trip a transformed group mask");
+    auto unsupported=document;unsupported.formatVersion.minor=44;
+    expect(!encodeIisc(unsupported).ok(),"older format must reject a transformed group mask");
+    expect(history.undo().changed && document.relations.groups.find("group")->mask->transform.translationX==0 &&
+           history.redo().changed && document.relations.groups.find("group")->mask->transform.translationX==1,
+           "group mask affine edits are reversible");
+
+    const auto beforeRotation=renderFrame(document,0);
+    const auto rotation=ImageRotationPlan{}(document,90);
+    expect(rotation.ok() && history.applyCanvasAffine(rotation.plan).changed,
+           "rotate canvas and group mask together");
+    const auto rotated=renderFrame(document,0);
+    expect(rotated.ok() && beforeRotation.ok() &&
+           rotated.pixels.pixels[0]==beforeRotation.pixels.pixels[2] &&
+           rotated.pixels.pixels[1]==beforeRotation.pixels.pixels[0] &&
+           rotated.pixels.pixels[2]==beforeRotation.pixels.pixels[3] &&
+           rotated.pixels.pixels[3]==beforeRotation.pixels.pixels[1],
+           "rotating a canvas preserves the group's composite");
+    expect(history.undo().changed && renderFrame(document,0).pixels.pixels==beforeRotation.pixels.pixels,
+           "canvas rotation restores the original group mask on undo");
+
+    auto linked=sample();
+    expect(linked.relations.groups.insert({"other","Other","",LayerGroupMode::PassThrough,true}) &&
+           linked.relations.links.connect("base","group") && linked.relations.links.connect("base","other") &&
+           linked.relations.validate(linked).empty(),"validate group and layer links");
+    auto linkOld=linked;linkOld.formatVersion.minor=44;
+    expect(!encodeIisc(linkOld).ok(),"older format must reject group link endpoints");
+    const auto linkBytes=encodeIisc(linked);
+    const auto linkRead=linkBytes.ok() ? decodeIisc(linkBytes.bytes) : IiscDecodeResult{};
+    expect(linkRead.ok() && linkRead.document.relations.links==linked.relations.links,
+           "round trip group link endpoints");
+    DocumentHistory linkHistory(linked);
+    expect(linkHistory.removeLayer("base").changed && linked.relations.links.connected("group","other") &&
+           linkHistory.undo().changed && linked.relations.links.connected("base","group") &&
+           linked.relations.links.connected("base","other"),
+           "deleting an articulation layer retains surviving links and undo restores them");
+    auto locked=sample();locked.relations.locks.setLayer("top",LayerLock::Structure);
+    auto lockedLinks=locked.relations;lockedLinks.links.connect("group","base");
+    DocumentEditor lockedEditor(locked);
+    expect(!lockedEditor.setSelectionLayerRelations(std::move(lockedLinks)).ok() && locked.relations.links.edges().empty(),
+           "a structurally locked descendant protects its group links");
+
+    auto board=sample();board.extent={8,4};
+    board.artboards.push_back({"board","Board",{{0,0},{2,2}},0});
+    layerProperties(board.layers.back()).artboardId="board";
+    expect(board.relations.groups.setMask("group",LayerGroupMask{std::make_shared<TiledMask>(coverage.mask)}),
+           "install an artboard group mask");
+    DocumentEditor boardEditor(board);
+    expect(boardEditor.setArtboardRegion("board",{{2,1},{2,2}}).changed &&
+           board.relations.groups.find("group")->mask->transform.translationX==2 &&
+           board.relations.groups.find("group")->mask->transform.translationY==1,
+           "artboard movement retains the document-space group mask");
+}
 } // namespace
 
 int main() {
     groupMaskRoundTrip();
     emptyGroupAnchorRoundTrip();
+    transformedGroupMaskAndLinks();
     if (failures) return 1;
     std::cout << "LAYER_GROUP_MASK_OK\n";
     return 0;

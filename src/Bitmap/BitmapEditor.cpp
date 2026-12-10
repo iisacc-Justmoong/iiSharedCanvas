@@ -102,6 +102,11 @@ bool BitmapEditor::bind(Document &document, const std::string &assetIdValue)
         setError(candidate ? "asset is not raster content" : "raster asset was not found");
         return false;
     }
+    if (raster->nativeColor || raster->nativeMask)
+    {
+        setError("native color or mask samples require a synchronized editor");
+        return false;
+    }
     if (!hasValidPixelStorage(raster->pixels))
     {
         setError("raster asset has invalid dimensions or pixel storage");

@@ -53,6 +53,11 @@ enum class ValidationCode {
     InvalidSelectionLayerRelations,
     InvalidLayerContent,
     InvalidSequenceProject,
+    InvalidPhysicalResolution,
+    InvalidScene3D,
+    InvalidColorEncoding,
+    InvalidDocumentNote,
+    InvalidDocumentCount,
 };
 
 struct ValidationIssue {

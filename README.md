@@ -52,7 +52,7 @@ encoder contract](docs/VIDEO_FRAME_ENCODER.md) for its limits.
 The [Qt migration status](docs/QT_MIGRATION.md) records the remaining feature
 and SDK-independence work; the legacy Qt API remains the default for now.
 
-Current source package: **0.41.0**. Native `DocumentHistory` provides a
+Current source package: **0.42.0**. Native `DocumentHistory` provides a
 staged final-pixel preview: borrowed tiles and optional infinite-canvas growth
 remain separate from the owner until one synchronous commit. Cancel leaves the
 document revision unchanged. Synchronous frame, layer, tile, region and
@@ -743,10 +743,10 @@ are header-inline. Windows shared-library consumers therefore do not depend on
 an unexported member symbol when inspecting a result returned by an exported
 operation.
 
-The current C++ package version is 0.41.0 with SOVERSION 0.41. The legacy CMake
+The current C++ package version is 0.42.0 with SOVERSION 0.42. The legacy CMake
 package matches exact versions; Native accepts compatible patches within the
-same minor version. Consumers must rebuild against 0.41 to use the current editor
-layouts. The canonical snapshot model is version 1.31;
+same minor version. Consumers must rebuild against 0.42 to use the current editor
+layouts. The canonical snapshot model is version 1.32;
 1.0 through 1.5 compatibility is tested with fixed legacy goldens. Working-file
 schema 2 has its own SQLite header and application id and can read schema 1.
 
@@ -1176,3 +1176,7 @@ The native extended bitmap path also reads and writes QOI without an external
 process; see the [QOI contract](docs/NATIVE_QOI.md).
 
 Source-video frame plans preserve the shared decoded `VideoAsset`, expose bounded C++ and Python APIs, and publish insertion, duplication or deletion as one undoable transaction. See [source-video frame edits](docs/VIDEO_SOURCE_FRAME_EDITS.md); per-frame pixel painting is still pending.
+
+Layer-based slice identities and bounded automatic-slice layout are available
+through the native C++ and Python contracts. See [the slice specification](docs/LAYER_BASED_SLICES.md)
+for persistence, exchange limitations and the remaining application work.

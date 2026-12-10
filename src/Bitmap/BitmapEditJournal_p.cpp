@@ -82,7 +82,7 @@ struct Storage
         if (raster)
         {
             const auto &p = raster->pixels;
-            return p.width > 0 && p.height > 0 &&
+            return !raster->nativeColor && !raster->nativeMask && p.width > 0 && p.height > 0 &&
                    std::uint64_t(p.width) * p.height == p.pixels.size();
         }
         if (!chunked || size < 32 || size > 4096 || (size & (size - 1)) != 0 ||

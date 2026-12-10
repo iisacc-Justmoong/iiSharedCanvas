@@ -1,10 +1,15 @@
 #pragma once
 
+#define IISHAREDCANVAS_TEXT_LAYER_API 1
+
 #include "iiSharedCanvas/Export.h"
 #include "Document/Attribution.h"
 #include "Metadata/StableDiffusionMetadata.h"
 #include "Metadata/PublicationMetadata.h"
 #include "Document/LayerAppearance.h"
+#include "Document/ColorEncoding.h"
+#include "Document/DocumentNote.h"
+#include "Document/DocumentCount.h"
 #include "Document/SelectionLayerRelations.h"
 #include "Timeline/TimelineProject.h"
 #include "ControlNet/SemanticSegment.h"
@@ -37,7 +42,7 @@
 namespace iiSharedCanvas {
 
 inline constexpr std::uint16_t CurrentFormatMajor = 1;
-inline constexpr std::uint16_t CurrentFormatMinor = 31;
+inline constexpr std::uint16_t CurrentFormatMinor = 50;
 
 using FrameIndex = std::uint32_t;
 
@@ -146,9 +151,33 @@ struct VectorPath {
     std::optional<StrokeStyle> stroke;
 };
 
+// The document owns the original text and the caller-rendered bitmap together.
+// Font discovery and redraw are injected by the application; the document
+// never opens fonts or changes the supplied preview implicitly.
+struct TextRasterSource final {
+    std::string text,fontFamily;
+    double fontSize=0;
+    std::uint32_t argb=0xff000000U;
+    bool operator==(const TextRasterSource&) const = default;
+};
+
 struct RasterAsset {
     std::string id;
     RasterLayer pixels;
+    // Optional immutable 3D source archive paired with these preview pixels.
+    // The bytes are document-owned, never a path or an implicit file handle.
+    // An absent archive is an ordinary editable raster. Format 1.34 is required.
+    std::shared_ptr<const std::vector<std::uint8_t>> scene3D;
+    // Optional immutable native channels and their synchronized RGB preview.
+    // The document encoding supplies mode, precision and profile identities.
+    std::shared_ptr<const NativeRasterColor> nativeColor;
+    // Optional high-precision luminance-mask coverage and its exact preview.
+    // This representation is independent of the document's color encoding.
+    std::shared_ptr<const NativeMaskCoverage> nativeMask;
+    // A non-null source marks an immutable rendered text preview. Format 1.50
+    // is required; pixel edits must rasterize or replace the source and its
+    // preview together in one externally orchestrated transaction.
+    std::shared_ptr<const TextRasterSource> textSource;
 };
 
 // Editable fill content uses layer-local coordinates and a finite extent. A
@@ -423,9 +452,30 @@ struct StaticVectorLayer {
     StaticVectorContent content;
 };
 
+// An immutable original raster held from this exposure offset until the next
+// entry. The document owns the referenced raster or sparse raster asset; an
+// empty collection means the layer predates, or does not use, this contract.
+struct DynamicVideoOriginal {
+    FrameIndex offset=0;
+    std::string assetId;
+    friend bool operator==(const DynamicVideoOriginal&,const DynamicVideoOriginal&)=default;
+};
+// Complete replacement footage, including frames not sampled at the current
+// document rate. Each ID refers to a document-owned raster; ordered IDs and
+// source rate retain the original sequence independently of exposure edits.
+struct DynamicVideoFootage {
+    FrameRate frameRate;
+    std::vector<std::string> frames;
+    bool operator==(const DynamicVideoFootage& other) const noexcept {
+        return frameRate.numerator==other.frameRate.numerator && frameRate.denominator==other.frameRate.denominator &&
+            frames==other.frames;
+    }
+};
 struct DynamicBitmapLayer {
     LayerProperties properties;
     DynamicBitmapContent content;
+    std::vector<DynamicVideoOriginal> originalFrames;
+    std::optional<DynamicVideoFootage> sourceFootage;
 };
 
 struct DynamicVectorLayer {
@@ -435,6 +485,13 @@ struct DynamicVectorLayer {
 
 enum class VideoEndBehavior : std::uint8_t { Transparent, Hold };
 
+// One independently edited display frame. The offset is relative to the
+// layer's exposure start, and the referenced raster is document-owned.
+struct VideoFrameOverride {
+    FrameIndex offset=0;
+    std::string assetId;
+    friend bool operator==(const VideoFrameOverride&,const VideoFrameOverride&)=default;
+};
 struct VideoPlayback {
     FrameIndex sourceInFrame = 0;
     std::optional<FrameIndex> sourceOutFrame; // Exclusive; absent means the asset end.
@@ -443,6 +500,9 @@ struct VideoPlayback {
     // an owned source-frame index or a transparent frame, beginning at the
     // layer's exposure start; the referenced VideoAsset remains unchanged.
     std::vector<std::optional<FrameIndex>> frameMap;
+    // Strictly ascending exposure offsets. Multiple frames may share an
+    // immutable original override until a later edit detaches it.
+    std::vector<VideoFrameOverride> editedFrames;
     friend bool operator==(const VideoPlayback &, const VideoPlayback &) = default;
 };
 
@@ -566,6 +626,21 @@ struct AudioTrackLayer {
     friend bool operator==(const AudioTrackLayer &, const AudioTrackLayer &) = default;
 };
 
+// A caller-supplied spatial calibration; absence on a document means the
+// default one pixel per pixel. Lengths are positive and the logical unit is
+// owned UTF-8 text, independent of physical print DPI and pixel aspect ratio.
+struct DocumentMeasurementScale {
+    double pixelLength=1,logicalLength=1;
+    std::string logicalUnit="pixel";
+    friend bool operator==(const DocumentMeasurementScale&,const DocumentMeasurementScale&)=default;
+};
+// Validate finite positive lengths and bounded printable UTF-8 unit text.
+IISHAREDCANVAS_EXPORT bool validMeasurementScale(const DocumentMeasurementScale &) noexcept;
+// Convert a nonnegative pixel length/area into calibrated units. Failure means
+// invalid input, invalid calibration or an unrepresentable result.
+IISHAREDCANVAS_EXPORT std::optional<double> calibratedMeasurement(
+    const std::optional<DocumentMeasurementScale> &,double pixelValue,bool area=false) noexcept;
+
 struct Document {
     FormatVersion formatVersion;
     CanvasExtent extent;
@@ -587,10 +662,28 @@ struct Document {
     // bytes are immutable, owned copies whose IDs are resolved by this document.
     std::optional<TimelineProject> sequenceProject;
     std::vector<TimelineOwnedMedia> sequenceMedia;
+    // Authored pixel density in pixels per inch. An absent value means the
+    // original physical resolution is unknown, not an assumed screen DPI.
+    std::optional<double> pixelsPerInch;
+    std::optional<DocumentMeasurementScale> measurementScale;
+    // Non-painting work path; vector coordinates are relative to this world
+    // origin, independently of layer selection and artboard transforms.
+    std::optional<std::string> workPathAssetId;
+    CanvasOrigin workPathOrigin;
+    // Additional local-to-world affine; the origin is added after this map.
+    AffineTransform workPathTransform;
+    // Absence retains the legacy 8-bit RGB document contract.
+    std::optional<DocumentColorEncoding> colorEncoding;
+    // Ordered, non-printing document annotations; never layer or pixel data.
+    std::vector<DocumentNote> notes;
+    // Ordered, non-printing count groups and their document-space markers.
+    std::vector<DocumentCountGroup> countGroups;
 };
 
-enum class AssetReferenceKind : std::uint8_t { Content, RasterMask, VectorMask, FilterMask, MaskStack, FillPattern };
+enum class AssetReferenceKind : std::uint8_t { Content, RasterMask, VectorMask, FilterMask, MaskStack, FillPattern, VideoFrame, DynamicVideoOriginal, WorkPath, DynamicVideoFootage, GroupVectorMask };
 struct AssetReference {
+    // WorkPath and GroupVectorMask are not layer-owned: their layerIndex equals
+    // document.layers.size() and must not be dereferenced as a layer index.
     std::size_t layerIndex = 0;
     std::optional<std::size_t> frameIndex;
     std::optional<std::size_t> keyframeIndex;
@@ -686,6 +779,9 @@ IISHAREDCANVAS_EXPORT StaticVectorLayer *findStaticVectorLayer(Document &, const
 IISHAREDCANVAS_EXPORT const StaticVectorLayer *findStaticVectorLayer(const Document &, const std::string &) noexcept;
 IISHAREDCANVAS_EXPORT DynamicBitmapLayer *findDynamicBitmapLayer(Document &, const std::string &) noexcept;
 IISHAREDCANVAS_EXPORT const DynamicBitmapLayer *findDynamicBitmapLayer(const Document &, const std::string &) noexcept;
+// Borrow the immutable original's asset identity for a frame in the layer's
+// exposure. The pointer remains valid only while the layer is not modified.
+IISHAREDCANVAS_EXPORT const std::string *dynamicVideoOriginalAt(const DynamicBitmapLayer &,FrameIndex) noexcept;
 IISHAREDCANVAS_EXPORT DynamicVectorLayer *findDynamicVectorLayer(Document &, const std::string &) noexcept;
 IISHAREDCANVAS_EXPORT const DynamicVectorLayer *findDynamicVectorLayer(const Document &, const std::string &) noexcept;
 IISHAREDCANVAS_EXPORT VideoLayer *findVideoLayer(Document &document, const std::string &id) noexcept;

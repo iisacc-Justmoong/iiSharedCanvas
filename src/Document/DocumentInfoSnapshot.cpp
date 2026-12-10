@@ -10,6 +10,14 @@ DocumentInfoSnapshot DocumentInfoSnapshotBuilder::build(const Document &document
     out.format = document.formatVersion; out.extent = document.extent;
     out.canvasMode = document.canvasMode; out.timeline = document.timeline;
     out.pixelAspectRatio = document.pixelAspectRatio;
+    out.pixelsPerInch = document.pixelsPerInch;
+    out.measurementScale = document.measurementScale;
+    out.workPathAssetId = document.workPathAssetId;
+    out.workPathOrigin = document.workPathOrigin;
+    out.workPathTransform = document.workPathTransform;
+    if (const auto &value=document.colorEncoding;value)
+        out.color=DocumentColorInfo{value->model,value->depth,value->intent,value->blackPointCompensation,
+                                    value->working.id,value->preview.id};
     out.authorshipRevision = document.authorship.revision();
     out.authorship = authorshipDump(document.authorship);
     out.stableDiffusionMetadata = document.stableDiffusionMetadata;

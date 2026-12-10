@@ -27,6 +27,7 @@ struct VideoSourceFrameEditPlan final {
     std::optional<LayerFrameRange> sourceRange;
     VideoPlayback sourcePlayback;
     std::vector<std::optional<FrameIndex>> frames;
+    std::vector<VideoFrameOverride> editedFrames;
     LayerFrameRange range{};
     FrameIndex timelineFrameCount = 0;
 };

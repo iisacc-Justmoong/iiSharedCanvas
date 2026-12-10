@@ -16,6 +16,7 @@
 #include "Camera/CameraRaw.h"
 #include "Document/Document.h"
 #include "Document/DocumentEditor.h"
+#include "Document/ShapeMerge.h"
 #include "File/DocumentFile.h"
 #include "File/IiscUpgrade.h"
 #include "Layered/LayeredDocumentCodec.h"

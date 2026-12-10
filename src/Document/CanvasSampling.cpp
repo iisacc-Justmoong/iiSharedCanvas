@@ -76,9 +76,22 @@ std::optional<FrameIndex> videoFrameIndexAt(
     return layer.playback.sourceInFrame + static_cast<FrameIndex>(low);
 }
 
+const RasterAsset *videoFrameOverrideAt(
+    const Document &document,const VideoLayer &layer,FrameIndex frame) noexcept
+{
+    const auto &range=layer.properties.frameRange;
+    if (frame>=document.timeline.frameCount || (range && (frame<range->firstFrame || frame>range->lastFrame))) return nullptr;
+    const auto offset=frame-(range ? range->firstFrame : 0);
+    const auto &entries=layer.playback.editedFrames;
+    const auto found=std::lower_bound(entries.begin(),entries.end(),offset,
+        [](const VideoFrameOverride &entry,FrameIndex value){return entry.offset<value;});
+    return found!=entries.end() && found->offset==offset ? findRasterAsset(document,found->assetId) : nullptr;
+}
+
 const RasterLayer *resolveVideoFrameAt(
     const Document &document, const VideoLayer &layer, FrameIndex frame) noexcept
 {
+    if (const auto *edited=videoFrameOverrideAt(document,layer,frame)) return &edited->pixels;
     const auto index = videoFrameIndexAt(document, layer, frame);
     if (!index) { return nullptr; }
     return &findVideoAsset(document, std::get<StaticSource>(layer.source).assetId)->frames[*index];
@@ -107,7 +120,8 @@ LayerSample sampleLayerAt(const Document &document, const Layer &layer, FrameInd
         return sample;
     };
     if (const auto *video = std::get_if<VideoLayer>(&layer)) {
-        sample.visible = sample.visible && videoFrameIndexAt(document, *video, frame).has_value();
+        sample.visible = sample.visible && (videoFrameOverrideAt(document,*video,frame) ||
+                                             videoFrameIndexAt(document, *video, frame).has_value());
     }
     if (properties.motion.empty()) { return placeInWorld(); }
     const auto value = motionAt(properties.motion, frame);

@@ -22,6 +22,10 @@ struct LayerMergeFrame {
 struct LayerTransactionPlan {
     std::uint64_t sourceRevision=0;
     bool flatten=false;
+    // A visible merge retains hidden layers/groups and places its composite at
+    // the root. outputRegion can extend beyond the finite document canvas.
+    bool visibleMerge=false;
+    std::optional<CanvasRegion> outputRegion;
     std::string resultLayerId;
     std::vector<std::string> removedLayers;
     std::vector<std::string> removedAssets;
@@ -67,6 +71,23 @@ public:
 // not race with mutation of the supplied document.
 [[nodiscard]] IISHAREDCANVAS_EXPORT LayerTransactionResult prepareVerifiedLayerMerge(
     const Document &document,std::span<const std::string> selected,
+    std::string layerId,std::string assetPrefix);
+
+// As above, but render and verify an explicitly bounded world region that can
+// extend beyond the canvas. The caller encloses the selected source geometry
+// and its effects, and supplies a total all-frame pixel budget.
+[[nodiscard]] IISHAREDCANVAS_EXPORT LayerTransactionResult prepareVerifiedLayerMergeRegion(
+    const Document &,std::span<const std::string> selected,CanvasRegion outputRegion,
+    std::size_t maximumPixels,std::string layerId,std::string assetPrefix);
+
+// Render every visible artwork layer, including group appearance and
+// backdrop-dependent adjustments, over an explicitly bounded world region.
+// Hidden layers and groups stay intact. Every frame is compared against the
+// detached candidate before a revision-bound plan is returned. The caller is
+// responsible for choosing a region that contains all source artwork and for
+// bounding total render work; native color documents require native compositing.
+[[nodiscard]] IISHAREDCANVAS_EXPORT LayerTransactionResult prepareVisibleLayerMerge(
+    const Document &,CanvasRegion outputRegion,std::size_t maximumPixels,
     std::string layerId,std::string assetPrefix);
 
 } // namespace iiSharedCanvas

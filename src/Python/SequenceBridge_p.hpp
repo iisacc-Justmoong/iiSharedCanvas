@@ -36,6 +36,19 @@ void sequenceJsonBezier(std::string &out,const std::optional<TimelineBezierSourc
     out += ",\"value_control\":"; controls(curve->valueControl);
     out += ",\"target\":"; sequenceJsonExactRational(out,curve->target); out += '}';
 }
+// Keep exact interpolation metadata identical across direct media matching
+// and nested child-frame matching. The output string is owned by the caller.
+void sequenceJsonInterpolation(std::string &out,const TimelineFrameInterpolation &step) {
+    out += "{\"clip\":";jsonString(out,step.clipId);
+    out += ",\"mode\":";jsonString(out,step.mode==TimelineVideoSampling::Blend ? "blend" : "optical_flow");
+    out += ",\"lower_frame\":"+std::to_string(step.lowerFrameIndex)+",\"upper_frame\":"+std::to_string(step.upperFrameIndex);
+    out += ",\"lower_time\":";sequenceJsonExactRational(out,step.lowerSampleTime);
+    out += ",\"upper_time\":";sequenceJsonExactRational(out,step.upperSampleTime);
+    out += ",\"source_tick_num\":"+std::to_string(step.sourcePosition.numerator);
+    out += ",\"source_tick_den\":"+std::to_string(step.sourcePosition.denominator);
+    out += ",\"source_tick_bezier\":";sequenceJsonBezier(out,step.sourcePositionBezier);
+    out += step.upper ? ",\"upper\":true}" : ",\"upper\":false}";
+}
 void sourceMatchJson(std::string &out, const TimelineSourceFrameMatch &match) {
     out += "{\"source\":"; jsonString(out, match.mediaSourceId);
     out += ",\"representation\":"; jsonString(out, match.representationId);
@@ -49,16 +62,7 @@ void sourceMatchJson(std::string &out, const TimelineSourceFrameMatch &match) {
     out += "],\"interpolation\":[";
     for(size_t i=0;i<match.interpolationPath.size();++i){
         if(i)out+=',';
-        const auto &step=match.interpolationPath[i];
-        out += "{\"clip\":";jsonString(out,step.clipId);
-        out += ",\"mode\":";jsonString(out,step.mode==TimelineVideoSampling::Blend ? "blend" : "optical_flow");
-        out += ",\"lower_frame\":"+std::to_string(step.lowerFrameIndex)+",\"upper_frame\":"+std::to_string(step.upperFrameIndex);
-        out += ",\"lower_time\":";sequenceJsonExactRational(out,step.lowerSampleTime);
-        out += ",\"upper_time\":";sequenceJsonExactRational(out,step.upperSampleTime);
-        out += ",\"source_tick_num\":"+std::to_string(step.sourcePosition.numerator);
-        out += ",\"source_tick_den\":"+std::to_string(step.sourcePosition.denominator);
-        out += ",\"source_tick_bezier\":";sequenceJsonBezier(out,step.sourcePositionBezier);
-        out += step.upper ? ",\"upper\":true}" : ",\"upper\":false}";
+        sequenceJsonInterpolation(out,match.interpolationPath[i]);
     }
     out += "]}";
 }
@@ -448,6 +452,49 @@ int iisc_canvas_sequence_match(IiscCanvasControl *canvas,const char *sequence,ui
     return invoke(canvas,[&](auto &owner) {
         const auto result=SourceFrameMatcher{}(sequenceProject(owner),requiredString(sequence),frame);
         if(!result.ok())throw std::runtime_error(result.error);
+        std::string out="[";for(size_t i=0;i<result.matches.size();++i){if(i)out+=',';sourceMatchJson(out,result.matches[i]);}
+        out+=']';jsonOutput(out,output,capacity,required);
+    });
+}
+int iisc_canvas_sequence_nested_match(IiscCanvasControl *canvas,const char *sequence,const char *track,
+    const char *clip,uint64_t frame,const char *transition,size_t maximum,uint8_t *output,size_t capacity,size_t *required) {
+    return invoke(canvas,[&](auto &owner) {
+        if (!maximum) throw std::invalid_argument("nested frame match budget must be positive");
+        const auto result=NestedSequenceFrameMatcher{}(sequenceProject(owner),requiredString(sequence),requiredString(track),
+            requiredString(clip),frame,transition ? requiredString(transition) : std::string{},maximum);
+        if (!result.ok()) throw std::runtime_error(result.error);
+        std::string out="[";
+        for(size_t i=0;i<result.frames.size();++i) {
+            if (i) out+=',';
+            const auto &sample=result.frames[i];
+            out+="{\"sequence\":";jsonString(out,sample.sequenceId);
+            out+=",\"frame\":"+std::to_string(sample.frameIndex)+",\"interpolation\":";
+            if (sample.interpolation) sequenceJsonInterpolation(out,*sample.interpolation);
+            else out+="null";
+            out+='}';
+        }
+        out+=']';jsonOutput(out,output,capacity,required);
+    });
+}
+int iisc_canvas_sequence_direct_match(IiscCanvasControl *canvas,const char *sequence,const char *track,
+    const char *clip,uint64_t frame,const char *transition,size_t maximum,uint8_t *output,size_t capacity,size_t *required) {
+    return invoke(canvas,[&](auto &owner) {
+        if (!maximum) throw std::invalid_argument("direct frame match budget must be positive");
+        const auto result=DirectSourceFrameMatcher{}(sequenceProject(owner),requiredString(sequence),requiredString(track),
+            requiredString(clip),frame,transition ? requiredString(transition) : std::string{},maximum);
+        if (!result.ok()) throw std::runtime_error(result.error);
+        std::string out="[";
+        for(size_t i=0;i<result.matches.size();++i) {if (i) out+=',';sourceMatchJson(out,result.matches[i]);}
+        out+=']';jsonOutput(out,output,capacity,required);
+    });
+}
+int iisc_canvas_sequence_transition_match(IiscCanvasControl *canvas,const char *sequence,const char *track,
+    const char *transition,const char *clip,uint64_t frame,size_t maximum,uint8_t *output,size_t capacity,size_t *required) {
+    return invoke(canvas,[&](auto &owner) {
+        if (!maximum) throw std::invalid_argument("transition match budget must be positive");
+        const auto result=TransitionFrameMatcher{}(sequenceProject(owner),requiredString(sequence),requiredString(track),
+                                                    requiredString(transition),requiredString(clip),frame,maximum);
+        if (!result.ok()) throw std::runtime_error(result.error);
         std::string out="[";for(size_t i=0;i<result.matches.size();++i){if(i)out+=',';sourceMatchJson(out,result.matches[i]);}
         out+=']';jsonOutput(out,output,capacity,required);
     });

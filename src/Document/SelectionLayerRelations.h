@@ -1,5 +1,6 @@
 #pragma once
 #include "iiSharedCanvas/Export.h"
+#include "Document/LayerAppearance.h"
 #include <cstdint>
 #include <memory>
 #include <map>
@@ -7,6 +8,8 @@
 #include <string>
 #include <string_view>
 #include <vector>
+
+#define IISHAREDCANVAS_GROUP_VECTOR_MASK_API 1
 
 namespace iiSharedCanvas {
 class TiledMask;
@@ -40,25 +43,49 @@ private:
 };
 
 enum class LayerGroupMode : std::uint8_t { PassThrough, Isolated };
-// A detached, immutable document-coordinate mask. Coverage outside its
-// domain is zero before inversion; density blends coverage toward one.
-// The owner controls mutation and publication of the containing group tree.
+// A detached immutable coverage snapshot. The transform maps the coverage's
+// original document coordinates into current document coordinates; identity
+// preserves the pre-1.45 behavior. Coverage outside its domain is zero before
+// inversion and density blends coverage toward one. The owner serializes
+// access and publishes changes through the containing group tree.
 struct IISHAREDCANVAS_EXPORT LayerGroupMask {
     std::shared_ptr<const TiledMask> coverage;
     bool enabled = true, inverted = false;
     double density = 1;
+    ::AffineTransform transform;
     // Compare mask values rather than wrapper ownership or tile layout.
     [[nodiscard]] bool operator==(const LayerGroupMask &) const;
 };
+// Group compositing attributes are detached values. The group owns no layer
+// pixels; its owner publishes edits and controls access to the document tree.
+// Effects run on the isolated composite and use document-pixel distances.
+struct IISHAREDCANVAS_EXPORT LayerGroupAppearance {
+    double opacity = 1;
+    RasterBlendMode blendMode = RasterBlendMode::SourceOver;
+    double fillOpacity = 1;
+    bool blendClippedAsGroup = true;
+    std::optional<BlendIf> blendIf;
+    LayerStyleStack styles;
+    bool operator==(const LayerGroupAppearance &) const = default;
+};
+// Empty means valid; rejects non-finite values and unsupported blend modes.
+IISHAREDCANVAS_EXPORT std::string validateLayerGroupAppearance(const LayerGroupAppearance &);
 // Groups are structural values, not artwork-layer alternatives.
 struct LayerGroup {
     std::string id, name, parentId;
     LayerGroupMode mode = LayerGroupMode::PassThrough;
     bool visible = true;
     std::optional<LayerGroupMask> mask;
-    // Optional same-parent layer immediately below this otherwise empty group.
-    // Children take precedence once the group contains any drawable layers.
+    // Optional same-parent row immediately below this otherwise empty group.
+    // Since 1.46 the stable ID may denote a layer or another group. Children
+    // take precedence once the group contains any drawable layers. The field
+    // name remains unchanged for source and wire compatibility.
     std::string emptyAboveLayerId;
+    LayerGroupAppearance appearance;
+    // An independent vector-asset reference in document coordinates. Its
+    // linkedToLayer flag must be false because a group has no single layer
+    // transform. The containing document owns the asset and validates it.
+    std::optional<LayerMask> vectorMask;
     bool operator==(const LayerGroup &) const = default;
 };
 struct LayerGroupMembership {
@@ -85,10 +112,18 @@ public:
     // missing group, invalid coverage or non-finite density leaves it intact.
     // Callers serialize access and control the document history transaction.
     bool setMask(std::string_view id, std::optional<LayerGroupMask> mask);
+    // Replace the group's detached vector-mask descriptor. This validates
+    // scalar parameters only; document publication checks asset ownership,
+    // vector type, locks and format compatibility. Failure leaves the tree
+    // intact. The caller owns synchronization and the history transaction.
+    bool setVectorMask(std::string_view id, std::optional<LayerMask> mask);
+    // Replace detached compositing values. The document validates the final
+    // mode/appearance combination when the complete tree is published.
+    bool setAppearance(std::string_view id, LayerGroupAppearance appearance);
     // Set or clear the stable presentation anchor for an empty group. The
-    // containing document validates the referenced layer and its parent on
-    // publication; this tree does not own or access document layer data.
-    bool setEmptyGroupAnchor(std::string_view id, std::string layerId);
+    // containing document validates the referenced row, its parent and any
+    // anchor chain on publication; this tree does not own layer data.
+    bool setEmptyGroupAnchor(std::string_view id, std::string rowId);
     // An empty group ID removes membership; document existence is checked on commit.
     bool assign(std::string layerId, std::string groupId);
     // Borrow group metadata until the tree is next mutated.
@@ -118,15 +153,21 @@ private:
 };
 
 struct LayerLink { std::string first, second; bool operator==(const LayerLink &) const = default; };
-// An undirected graph of associations. It never applies edits to its vertices.
+// An undirected graph of associations between layer or group identities. It
+// owns only the IDs and never applies edits to its vertices. The containing
+// document validates identities and the format version before publication.
 class IISHAREDCANVAS_EXPORT LayerLinkGraph final {
 public:
     // Add a canonical undirected edge; duplicates and self-links fail.
     bool connect(std::string first, std::string second);
     // Remove an existing direct edge without changing either layer.
     bool disconnect(std::string_view first, std::string_view second);
-    // Remove all edges incident to a layer in one linear pass.
+    // Remove all edges incident to a layer or group in one linear pass.
     void removeLayer(std::string_view layerId);
+    // Remove one node while preserving the connected component of every
+    // surviving neighbor. The graph owns all copied IDs and has no document
+    // authority; the caller validates and publishes the resulting graph.
+    void removeNodePreservingLinks(std::string_view id);
     // Report a direct edge, rather than transitive component membership.
     [[nodiscard]] bool connected(std::string_view first, std::string_view second) const noexcept;
     // Return the transitively connected IDs in stable lexical order.
@@ -155,6 +196,9 @@ public:
     bool setGroup(std::string id, LayerLock flags);
     // Combine a layer's direct flags with every ancestor group's flags.
     [[nodiscard]] LayerLock effective(const Document &, std::string_view layerId) const noexcept;
+    // Combine direct locks on a group and its ancestors. Missing IDs have no
+    // authority; callers must separately check the target exists.
+    [[nodiscard]] LayerLock effectiveGroup(const Document &, std::string_view groupId) const noexcept;
     // Union of locks on every content or mask reference to a shared asset.
     [[nodiscard]] LayerLock assetLocks(const Document &, std::string_view assetId) const;
     // Inspect direct layer and group entries, sorted by stable ID.
@@ -165,17 +209,43 @@ private:
     std::vector<LayerLockEntry> layers_, groups_;
 };
 
+// A document-owned identity and a non-owning reference to one document layer.
+// Geometry is deliberately derived from the layer rather than persisted here;
+// the document owner serializes edits and guarantees the target's lifetime.
+struct LayerBasedSlice {
+    std::string id, layerId;
+    bool operator==(const LayerBasedSlice &) const = default;
+};
+
+enum class GuideOrientation : std::uint8_t { Vertical, Horizontal };
+// Guides are non-printing authored document data. A canvas guide stores an
+// absolute document coordinate; an artboard guide stores an offset from that
+// board's origin on the corresponding axis. Identity and board scope are
+// owned strings; selection, visibility and locking are window-local state.
+struct DocumentGuide final {
+    std::string id;
+    GuideOrientation orientation=GuideOrientation::Vertical;
+    double position=0;
+    std::string artboardId;
+    bool operator==(const DocumentGuide&) const = default;
+};
+
 // A detached candidate which is validated against the document on publication.
 struct IISHAREDCANVAS_EXPORT SelectionLayerRelations {
     SelectionChannelStore selections;
     LayerGroupTree groups;
     LayerLinkGraph links;
     LayerLockPolicy locks;
-    // True only if no channel, group, membership, edge or lock is stored.
+    // In document order. Publication rejects duplicate IDs, duplicate layer
+    // targets and missing layers; a relation does not own layer pixels.
+    std::vector<LayerBasedSlice> slices;
+    // Ordered authored guides, independent of visual layer ownership.
+    std::vector<DocumentGuide> guides;
+    // True only if no channel, group, membership, edge, lock, slice or guide is stored.
     [[nodiscard]] bool empty() const noexcept;
     // Explain the first invalid reference, grouping, scope or depth; empty means valid.
     [[nodiscard]] std::string validate(const Document &) const;
-    // Remove every membership, edge and direct lock belonging to a deleted layer.
+    // Remove memberships, edges, direct locks and slices of a deleted layer.
     void removeLayer(std::string_view layerId);
     // Retarget relationships when a layer's stable identifier changes.
     void renameLayer(std::string_view oldId, std::string newId);

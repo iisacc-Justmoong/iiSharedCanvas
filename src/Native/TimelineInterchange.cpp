@@ -190,6 +190,8 @@ Prepared prepare(const Document &document, const TimelineInterchangeOptions &opt
         fail(MediaIoCode::UnsupportedFeature, "timeline interchange cannot preserve artboard groups; select an artboard explicitly");
     if (!document.relations.groups.groups().empty())
         fail(MediaIoCode::UnsupportedFeature, "timeline interchange cannot preserve layer group composition; use .iisc");
+    if (!document.relations.slices.empty())
+        warn(result, "Layer slices remain in source.iisc and are not represented in the exchange timeline");
     checked(media_detail::checkExtent(document.extent, options.limits));
     const auto outputExtent = displayPixelExtent(document.extent, document.pixelAspectRatio,
                                                   options.limits.maxPixelsPerFrame);

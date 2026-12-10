@@ -1,6 +1,8 @@
 #include <iiSharedCanvas.h>
 
 #include <iostream>
+#include <cmath>
+#include <memory>
 #include <string>
 #include <utility>
 
@@ -384,5 +386,31 @@ int main()
                "rendering outside the timeline must fail closed");
     }
 
+    {
+        // A scaled layer and an unlinked, higher-resolution mask distinguish
+        // document-pixel sampling from the old source-pixel-only API.
+        Document document=makeDocument(4,1);
+        document.assets.emplace_back(RasterAsset{"paint",makeRasterLayer(2,1,0xffff0000U)});
+        RasterAsset mask{"mask",makeRasterLayer(4,1,0)};
+        mask.pixels.pixels={0xff000000U,0xff404040U,0xff808080U,0x80ffffffU};
+        NativeMaskCoverage native{DocumentSampleDepth::U16,{0,0,0x40,0x40,0x80,0x80,0xff,0xff},mask.pixels.pixels};
+        mask.nativeMask=std::make_shared<const NativeMaskCoverage>(std::move(native));
+        document.assets.emplace_back(std::move(mask));
+        LayerProperties properties{"scaled","Scaled"};properties.transform.m11=2;
+        LayerMask descriptor;descriptor.assetId="mask";descriptor.linkedToLayer=false;descriptor.outsideCoverage=0;
+        properties.appearance.rasterMask=descriptor;
+        document.layers.emplace_back(StaticBitmapLayer{properties,StaticSource{"paint"}});
+        const auto local=renderRasterMaskCoverage(document,"scaled",0,4,1000);
+        const auto world=renderRasterMaskCoverageRegion(document,"scaled",0,{{0,0},{4,1}},4,1000);
+        expect(local.ok() && local.coverage.size()==2 && world.ok() && world.coverage.size()==4 &&
+               std::abs(world.coverage[0])<1e-12 && std::abs(world.coverage[1]-64./255.)<1e-12 &&
+               std::abs(world.coverage[2]-128./255.)<1e-12 && std::abs(world.coverage[3]-128./255.)<1e-12 &&
+               std::abs(local.coverage[0]-world.coverage[1])<1e-12 &&
+               std::abs(local.coverage[1]-world.coverage[3])<1e-12,
+               "mask region must use document centers and preserve independent native alpha");
+        expect(!renderRasterMaskCoverageRegion(document,"scaled",0,{{0,0},{4,1}},3,1000).ok() &&
+               !renderRasterMaskCoverageRegion(document,"scaled",0,{{0,0},{4,1}},4,3).ok(),
+               "mask region must enforce both pixel and work limits");
+    }
     return failures == 0 ? 0 : 1;
 }

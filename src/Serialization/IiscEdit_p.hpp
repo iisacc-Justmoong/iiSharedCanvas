@@ -358,7 +358,12 @@ IiscEncodeResult encodeIiscEdit(const Document &before, const Document &after, S
         if (!old || old->index() != asset.index()) continue;
         ByteWriter writer;
         if (const auto *dense = std::get_if<RasterAsset>(&asset)) {
-            const auto &prior = std::get<RasterAsset>(*old).pixels;
+            const auto &oldDense=std::get<RasterAsset>(*old);
+            // Tile records carry only preview pixels. Source metadata or native
+            // channel changes require a complete asset record in the transaction.
+            if (!sameScene3D(oldDense,*dense) || !sameNativeColor(oldDense,*dense) ||
+                !sameNativeMask(oldDense,*dense) || !sameTextSource(oldDense,*dense)) continue;
+            const auto &prior = oldDense.pixels;
             if (!sameExtent(prior, dense->pixels)) continue;
             tiled.insert(assetId(asset));
             if (!sameRasterPixels(prior, dense->pixels)) {
@@ -418,7 +423,11 @@ IiscEncodeResult encodeIiscBitmapEdit(const Document &before, const Document &af
 
     ByteWriter pixels;
     if (const auto *dense = std::get_if<RasterAsset>(next)) {
-        const auto &prior = std::get<RasterAsset>(*old).pixels;
+        const auto &oldDense=std::get<RasterAsset>(*old);
+        if (!sameScene3D(oldDense,*dense) || !sameNativeColor(oldDense,*dense) ||
+            !sameNativeMask(oldDense,*dense) || !sameTextSource(oldDense,*dense))
+            return encodeIiscEdit(before,after,limits);
+        const auto &prior = oldDense.pixels;
         if (!sameExtent(prior, dense->pixels)) return encodeIiscEdit(before, after, limits);
         pixels.writeU8(0);
         writeRasterEdit(pixels, prior, dense->pixels, dirty);
@@ -525,6 +534,14 @@ IiscError applyIiscEdit(Document &document, std::span<const std::uint8_t> bytes,
             transaction.replace(document.infiniteCanvas, result.infiniteCanvas);
             transaction.replace(document.timeline, result.timeline);
             transaction.replace(document.pixelAspectRatio, result.pixelAspectRatio);
+            transaction.replace(document.pixelsPerInch, result.pixelsPerInch);
+            transaction.replace(document.measurementScale, result.measurementScale);
+            transaction.replace(document.workPathAssetId, result.workPathAssetId);
+            transaction.replace(document.workPathOrigin, result.workPathOrigin);
+            transaction.replace(document.workPathTransform, result.workPathTransform);
+            transaction.replace(document.colorEncoding, result.colorEncoding);
+            transaction.replace(document.notes, result.notes);
+            transaction.replace(document.countGroups, result.countGroups);
         }
         transaction.replace(document.formatVersion, after);
         editCollection(transaction, document.assets, each(Asset), limits.maximumAssets,

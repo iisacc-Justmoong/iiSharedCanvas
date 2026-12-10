@@ -25,6 +25,9 @@ struct BitmapExportOptions {
     bool extendedCodecs = true;
     MediaBackendOptions backend;
     MediaLimits limits;
+    // Explicit vertical density in pixels/inch. Missing means unspecified;
+    // individual codecs report when their format cannot preserve this value.
+    std::optional<double> pixelsPerInch;
 };
 
 // Available bitmap codecs in the selected build; excludes vector rasterizers.

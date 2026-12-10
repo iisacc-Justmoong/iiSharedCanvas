@@ -78,6 +78,21 @@ struct SerializationLimits {
     // Explicit document-frame references across all video layers; checked
     // before allocating the decoded mapping or writing the encoded payload.
     std::uint64_t maximumTotalVideoFrameMappings = 16ULL * 1024ULL * 1024ULL;
+    // Bound owned layer-slice identities before allocation or encoding.
+    std::uint32_t maximumLayerSlices = 65536;
+    // Combined byte allowance for document-owned 3D source archives.
+    std::uint64_t maximumScene3DBytes = 1024ULL * 1024 * 1024;
+    // A malicious file cannot allocate an unbounded guide collection.
+    std::uint32_t maximumGuides = 65536;
+    // Aggregate native channel and synchronized-preview storage, and the two
+    // caller-owned ICC profiles in one document. Decode checks before allocating.
+    std::uint64_t maximumNativeColorBytes = 1024ULL * 1024 * 1024;
+    std::uint64_t maximumColorProfileBytes = 64ULL * 1024 * 1024;
+    // Bound document-owned non-printing annotations before allocation.
+    std::uint32_t maximumDocumentNotes = 65536;
+    // Bound non-printing count groups and their total markers independently.
+    std::uint32_t maximumDocumentCountGroups = 4096;
+    std::uint32_t maximumDocumentCountMarkers = 65536;
 };
 
 enum class IiscErrorCode {

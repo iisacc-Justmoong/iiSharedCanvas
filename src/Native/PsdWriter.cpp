@@ -244,6 +244,14 @@ std::vector<ExportLayer> preflight(const Document &document, const PsdExportOpti
 {
     const auto validation = validate(document);
     if (!validation.ok()) { fail(MediaIoCode::InvalidArgument, validation.issues.front().message); }
+    if (document.colorEncoding)
+        fail(MediaIoCode::UnsupportedFeature,"PSD export cannot yet retain native color channels and profiles; use .iisc");
+    // A PSD bitmap projection would silently discard the editable text source.
+    // The caller can explicitly rasterize the layer before exporting a copy.
+    if (std::any_of(document.assets.begin(),document.assets.end(),[](const Asset &asset) {
+            const auto *raster=std::get_if<RasterAsset>(&asset);
+            return raster && raster->textSource;
+        })) fail(MediaIoCode::UnsupportedFeature,"PSD cannot preserve editable text sources; rasterize them or use .iisc");
     if (std::any_of(document.assets.begin(), document.assets.end(), [](const Asset &asset) {
             return std::holds_alternative<LinkedCanvasAsset>(asset);
         })) fail(MediaIoCode::UnsupportedFeature, "PSD cannot preserve owned linked canvas documents; use .iisc");
@@ -256,8 +264,16 @@ std::vector<ExportLayer> preflight(const Document &document, const PsdExportOpti
         fail(MediaIoCode::UnsupportedFeature, "PSD artboard group export is unavailable; use .iisc or renderArtboard");
     if (!document.relations.groups.groups().empty())
         fail(MediaIoCode::UnsupportedFeature, "PSD layer group export is unavailable; use .iisc");
+    // The native PSD writer does not yet encode slice metadata. Reject the
+    // projection before producing bytes rather than silently losing it.
+    if (!document.relations.slices.empty())
+        fail(MediaIoCode::UnsupportedFeature, "PSD slice export is unavailable; use .iisc");
+    if (document.measurementScale || document.workPathAssetId || !document.notes.empty() || !document.countGroups.empty())
+        fail(MediaIoCode::UnsupportedFeature,"PSD cannot yet preserve measurement calibration, work paths, notes or counts; use .iisc");
     if (std::any_of(document.layers.begin(), document.layers.end(), [](const Layer &layer) {
-            return layerRole(layer) == LayerRole::ControlNet || std::holds_alternative<VideoLayer>(layer) || !layerProperties(layer).motion.empty();
+            const auto *dynamic=std::get_if<DynamicBitmapLayer>(&layer);
+            return layerRole(layer) == LayerRole::ControlNet || std::holds_alternative<VideoLayer>(layer) ||
+                (dynamic && (!dynamic->originalFrames.empty() || dynamic->sourceFootage)) || !layerProperties(layer).motion.empty();
         })) {
         fail(MediaIoCode::UnsupportedFeature,
              "PSD export does not support ControlNet semantics, native video or motion; use .iisc or exportVideo");
@@ -413,12 +429,21 @@ void rawChannels(Writer &out, const RasterLayer &raster, bool perChannelCompress
     }
 }
 
-void imageResources(Writer &out,DocumentPixelAspectRatio aspect)
+void imageResources(Writer &out,DocumentPixelAspectRatio aspect,std::optional<double> pixelsPerInch,
+                    const std::vector<DocumentGuide>& guides,MediaIoResult& result)
 {
     const auto resources = out.begin32();
-    out.text("8BIM"); out.u16(1005); out.u16(0); out.u32(16);
-    out.u32(72U << 16); out.u16(1); out.u16(1);
-    out.u32(72U << 16); out.u16(1); out.u16(1);
+    if (pixelsPerInch) {
+        // PSD 1005 uses unsigned 16.16 pixels/inch. Do not fabricate a
+        // resolution for older documents or truncate an unrepresentable one.
+        const double fixed=std::round(*pixelsPerInch*65536.0);
+        if (!std::isfinite(fixed) || fixed<1 || fixed>double(std::numeric_limits<std::uint32_t>::max()))
+            fail(MediaIoCode::UnsupportedFeature,"Physical resolution cannot be represented in PSD");
+        const auto value=std::uint32_t(fixed);
+        out.text("8BIM"); out.u16(1005); out.u16(0); out.u32(16);
+        out.u32(value); out.u16(1); out.u16(1);
+        out.u32(value); out.u16(1); out.u16(1);
+    }
     const auto profile = media_detail::srgbProfile();
     if (profile.empty()) { fail(MediaIoCode::IoError, "PSD sRGB profile could not be created"); }
     out.text("8BIM"); out.u16(1039); out.u16(0); out.u32(std::uint32_t(profile.size()));
@@ -428,6 +453,21 @@ void imageResources(Writer &out,DocumentPixelAspectRatio aspect)
         // PSD resource 1064 stores the width/height ratio as a big-endian double.
         out.text("8BIM"); out.u16(1064); out.u16(0); out.u32(12);
         out.u32(2); out.f64(double(aspect.numerator)/aspect.denominator);
+    }
+    if (!guides.empty()) {
+        if (guides.size()>(std::numeric_limits<std::uint32_t>::max()-16)/5)
+            fail(MediaIoCode::LimitExceeded,"PSD guide resource exceeds its length field");
+        out.text("8BIM");out.u16(1032);out.u16(0);out.u32(std::uint32_t(16+guides.size()*5));
+        out.u32(1);out.u32(576);out.u32(576);out.u32(std::uint32_t(guides.size()));
+        for (const auto& guide:guides) {
+            const auto fixed=std::round(guide.position*32.);
+            if (!guide.artboardId.empty() || !std::isfinite(fixed) || fixed<0 || fixed>std::numeric_limits<std::uint32_t>::max())
+                fail(MediaIoCode::UnsupportedFeature,"A guide cannot be represented in PSD document coordinates");
+            if (fixed/32.!=guide.position) warn(result,"PSD guide coordinates were rounded to 1/32 pixel");
+            out.u32(std::uint32_t(fixed));out.u8(guide.orientation==GuideOrientation::Vertical ? 0 : 1);
+        }
+        if (guides.size()%2) out.u8(0);
+        warn(result,"PSD guide identifiers are not retained");
     }
     out.end32(resources);
 }
@@ -449,7 +489,7 @@ MediaBytesResult encode(const Document &document, const PsdExportOptions &option
     Writer out(options.limits.maxOutputBytes);
     out.text("8BPS"); out.u16(1); out.zeros(6); out.u16(4);
     out.u32(std::uint32_t(document.extent.height)); out.u32(std::uint32_t(document.extent.width)); out.u16(8); out.u16(3);
-    out.u32(0); imageResources(out,document.pixelAspectRatio);
+    out.u32(0); imageResources(out,document.pixelAspectRatio,document.pixelsPerInch,document.relations.guides,result.result);
     const auto layerSection = out.begin32(), layerInfo = out.begin32();
     out.u16(std::uint16_t(-std::int32_t(layers.size())));
     for (auto &layer : layers) {

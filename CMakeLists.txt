@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.31)
-project(iiSharedCanvas VERSION 0.41.0 LANGUAGES CXX)
+project(iiSharedCanvas VERSION 0.53.0 LANGUAGES CXX)
 include(./cmake/ModuleImports.cmake)
 # File creation is owned by iiFileProvider.
 
@@ -252,6 +252,9 @@ add_library(iiSharedCanvasCore ${IISHAREDCANVAS_LIBRARY_TYPE}
         src/ControlNet/SemanticSegment.h
         src/Document/Document.cpp
         src/Document/Document.h
+        src/Document/DocumentNote.h
+        src/Document/DocumentCount.h
+        src/Document/ColorEncoding.h
         src/Document/CanvasOperations.h
         src/Document/CanvasGeometry.h
         src/Document/CanvasGeometry.cpp
@@ -265,8 +268,19 @@ add_library(iiSharedCanvasCore ${IISHAREDCANVAS_LIBRARY_TYPE}
         src/Document/LayerTransactions.h
         src/Document/LayerLayout.cpp
         src/Document/LayerLayout.h
+        src/Document/LayerSliceLayout.cpp
+        src/Document/LayerSliceLayout.h
         src/Document/ShapeCombinationPlan.cpp
         src/Document/ShapeCombinationPlan.h
+        src/Document/ShapeMerge.cpp
+        src/Document/ShapeMerge.h
+        src/Document/AlphaPathTrace.cpp
+        src/Document/AlphaPathTrace.h
+        src/Document/EmptyLayerCleanup.cpp
+        src/Document/EmptyLayerCleanup.h
+        src/Document/AppearanceBake.cpp
+        src/Document/AppearanceBake.h
+        third_party/clipper2/src/clipper.engine.cpp
         src/Document/LayerMaskOperations.cpp
         src/Document/LayerMaskOperations.h
         src/Document/LayerStyleStack.h
@@ -388,7 +402,8 @@ target_link_libraries(iiSharedCanvasCore PUBLIC
         Qt6::Core Qt6::Gui)
 target_link_libraries(iiSharedCanvasCore PRIVATE ZLIB::ZLIB libzip::zip iiFileProvider::Native iiSDKCore::Contracts)
 target_include_directories(iiSharedCanvasCore SYSTEM PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/fast_float")
+        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/fast_float"
+        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/clipper2/include")
 if((APPLE OR UNIX) AND NOT EMSCRIPTEN)
     target_link_options(iiSharedCanvasCore INTERFACE
             "LINKER:-rpath,$<TARGET_FILE_DIR:iiFileProvider::Native>"
@@ -523,6 +538,8 @@ install(FILES LICENSE NOTICE.md
         DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/iiSharedCanvas)
 install(FILES third_party/fast_float/LICENSE-MIT third_party/fast_float/UPSTREAM.md
         DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/iiSharedCanvas/fast_float)
+install(FILES third_party/clipper2/LICENSE
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/iiSharedCanvas/clipper2)
 install(FILES docs/LAYER_COMPOSITING.md docs/PHOTOSHOP_LAYER_COMPARISON.md docs/FOUR_LAYER_TYPES.md docs/DYNAMIC_FRAME_CONTENT.md docs/ARTBOARDS.md docs/ARTBOARD_PRESENTATION.md docs/CONTROLNET_PARAMETERS.md docs/IP_ADAPTER.md docs/REFERENCE.md docs/TILE.md docs/SHUFFLE.md docs/NORMAL_MAP.md docs/MLSD.md docs/BINARY_LINE_CONTROL.md docs/LINE_ART.md docs/DEPTH.md docs/POSE.md docs/SEMANTIC_SEGMENT.md docs/CANVAS_MEDIA.md docs/AUDIO_TIMELINE.md README.md docs/API.md docs/BLUEPRINT.md docs/FORMAT.md docs/DEPENDENCIES.md docs/PERSISTENCE.md docs/MEDIA_IO.md docs/BuildComponents.md
         docs/RASTER_SAMPLING.md docs/OPENRASTER_IMPORT.md docs/PSD_IMPORT.md docs/LAYERED_IMPORT_CLI.md
         docs/PSD_EXPORT.md docs/PSD_EXPORT_CLI.md docs/IISC_UPGRADE_CLI.md

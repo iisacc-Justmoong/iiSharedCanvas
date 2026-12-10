@@ -15,6 +15,8 @@ FrameTileRenderResult validate(const FrameLayerBatchRenderResult &batch,
     std::size_t copies)
 {
     if (!batch.ok()) return {{}, batch.status, batch.message};
+    if (!batch.outputRequests.empty() && batch.outputRequests.size()!=batch.requests.size())
+        return {{}, FrameRenderStatus::InvalidRegion, "composition output requests do not match the layer batch"};
     if (!masks.empty() && masks.size() != batch.requests.size())
         return {{}, FrameRenderStatus::InvalidRegion, "selection must have one mask per requested tile"};
     std::size_t total = 0;
@@ -30,8 +32,12 @@ FrameTileRenderResult validate(const FrameLayerBatchRenderResult &batch,
         if (copies == 0 || pixels > (maximumPixels - total) / copies)
             return {{}, FrameRenderStatus::InvalidRegion, "composition exceeds its pixel budget"};
         total += pixels * copies;
-        if (!masks.empty() && (masks[i].extent != extent || masks[i].alpha.size() != pixels))
-            return {{}, FrameRenderStatus::InvalidRegion, "selection mask must match its output tile"};
+        if (!masks.empty()) {
+            const auto target=batch.outputRequests.empty() ? extent : batch.outputRequests[i].outputExtent;
+            if (target.width<=0 || target.height<=0 || masks[i].extent!=target ||
+                std::uint64_t(target.width)*target.height!=masks[i].alpha.size())
+                return {{}, FrameRenderStatus::InvalidRegion, "selection mask must match its output tile"};
+        }
     }
     return {};
 }
@@ -100,8 +106,11 @@ FrameTileRenderResult SelectedFrameComposite::operator()(const FrameLayerBatchRe
 
         FrameLayerBatchRenderResult filtered;
         filtered.requests = batch.requests;
+        filtered.outputRequests = batch.outputRequests;
+        filtered.deferArtboardClipping = batch.deferArtboardClipping;
         filtered.artboards = batch.artboards;
         filtered.groups = batch.groups;
+        filtered.groupVectorMaskAssets = batch.groupVectorMaskAssets;
         for (auto &board : filtered.artboards) board.backgroundArgb = 0;
         filtered.layers.reserve(selected.size());
         for (const auto &layer : batch.layers) {

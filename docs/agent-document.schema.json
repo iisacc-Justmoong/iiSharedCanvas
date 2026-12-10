@@ -577,7 +577,8 @@
                   "kind": "enumeration",
                   "values": [
                     "workspace-docs",
-                    "codex"
+                    "codex",
+                    "codex-document-projection"
                   ]
                 }
               },
@@ -898,7 +899,8 @@
                   "kind": "enumeration",
                   "values": [
                     "workspace-docs",
-                    "codex"
+                    "codex",
+                    "codex-document-projection"
                   ]
                 }
               },

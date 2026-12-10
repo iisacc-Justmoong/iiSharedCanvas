@@ -2,8 +2,10 @@
 #include "Bitmap/BitmapProcessing.h"
 #include "Document/LayerMaskValidation_p.hpp"
 #include "Document/ShapeCombinationPlan.h"
+#include <iiSDKCore/Core/Text/Utf8.h>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -68,6 +70,90 @@ bool isSupportedLayerBlendMode(RasterBlendMode blendMode) noexcept
 }
 
 bool unitValue(double value) { return std::isfinite(value) && value >= 0 && value <= 1; }
+
+// Structural checks deliberately do not interpret ICC color transforms. The
+// caller's color manager validates profile compatibility before publication.
+bool validProfileBytes(const DocumentColorProfile &profile) noexcept
+{
+    const auto &b=profile.bytes;
+    if (profile.id.empty() || b.size()<132 || b.size()>64U*1024U*1024U ||
+        b[36]!='a' || b[37]!='c' || b[38]!='s' || b[39]!='p') return false;
+    const auto declared=(std::uint32_t(b[0])<<24)|(std::uint32_t(b[1])<<16)|(std::uint32_t(b[2])<<8)|b[3];
+    return declared>=132 && declared<=b.size();
+}
+std::string nativeColorError(const Document &document,const RasterAsset &asset)
+{
+    if (!asset.nativeColor) return {};
+    if (!document.colorEncoding || document.formatVersion.minor<42 || asset.scene3D)
+        return "native raster channels require a document color encoding and ordinary raster content";
+    const auto &encoding=*document.colorEncoding;
+    const auto &native=*asset.nativeColor;
+    const auto channels=documentColorChannels(encoding);
+    const auto width=encoding.depth==DocumentSampleDepth::U8 ? 1U : encoding.depth==DocumentSampleDepth::U16 ? 2U : 4U;
+    const auto count=asset.pixels.pixels.size();const auto stride=std::size_t(channels+unsigned(native.alpha))*width;
+    if (!channels || native.preview!=asset.pixels.pixels || (stride && count>std::numeric_limits<std::size_t>::max()/stride) ||
+        native.samples.size()!=count*stride)
+        return "native channels and their exact RGB preview must remain synchronized";
+    if (encoding.depth==DocumentSampleDepth::F32) {
+        static_assert(sizeof(float)==4 && std::numeric_limits<float>::is_iec559);
+        for (std::size_t p=0;p<count;++p) for (unsigned c=0;c<channels+unsigned(native.alpha);++c) {
+            const auto at=p*stride+std::size_t(c)*4;
+            const auto bits=std::uint32_t(native.samples[at])|(std::uint32_t(native.samples[at+1])<<8)|
+                (std::uint32_t(native.samples[at+2])<<16)|(std::uint32_t(native.samples[at+3])<<24);
+            const auto value=std::bit_cast<float>(bits);
+            if (!std::isfinite(value) || (c==channels && (value<0 || value>1)))
+                return "native float samples must be finite and alpha must be in [0,1]";
+        }
+    }
+    // Alpha never undergoes an ICC transform. Its display byte must equal the
+    // rounded native value, otherwise an apparently synchronized preview could
+    // silently change transparency when a color-aware editor opens the asset.
+    for (std::size_t p=0;p<count;++p) {
+        unsigned alpha=255;
+        if (native.alpha) {
+            const auto at=p*stride+std::size_t(channels)*width;
+            if (width==1) alpha=native.samples[at];
+            else if (width==2) {
+                const auto value=unsigned(native.samples[at])|(unsigned(native.samples[at+1])<<8);
+                alpha=(value*255U+32767U)/65535U;
+            } else {
+                const auto bits=std::uint32_t(native.samples[at])|(std::uint32_t(native.samples[at+1])<<8)|
+                    (std::uint32_t(native.samples[at+2])<<16)|(std::uint32_t(native.samples[at+3])<<24);
+                const auto value=std::bit_cast<float>(bits);
+                if (!std::isfinite(value) || value<0 || value>1) return "native alpha is invalid";
+                alpha=static_cast<unsigned>(std::lround(double(value)*255));
+            }
+        }
+        if ((native.preview[p]>>24)!=alpha) return "native alpha and preview transparency differ";
+    }
+    return {};
+}
+
+// A high-depth mask can be persisted only with a grayscale preview whose RGB
+// quantizes each independent sample. Alpha remains an independent channel.
+// This catches stale bitmap edits
+// before a document, history entry or renderer consumes them.
+std::string nativeMaskError(const Document &document,const RasterAsset &asset)
+{
+    if (!asset.nativeMask) return {};
+    if (document.formatVersion.minor<43 || asset.scene3D || asset.nativeColor)
+        return "native mask coverage requires format 1.43 and an independent raster";
+    const auto &mask=*asset.nativeMask;
+    const auto width=mask.depth==DocumentSampleDepth::U8 ? 1U :
+        mask.depth==DocumentSampleDepth::U16 ? 2U : mask.depth==DocumentSampleDepth::F32 ? 4U : 0U;
+    const auto count=asset.pixels.pixels.size();
+    if (!width || count>std::numeric_limits<std::size_t>::max()/width ||
+        mask.samples.size()!=count*width || mask.preview!=asset.pixels.pixels)
+        return "native mask coverage and its preview must have identical extents";
+    for (std::size_t i=0;i<count;++i) {
+        const auto value=nativeMaskCoverageAt(mask,i);
+        if (!value) return "native mask coverage must be finite and in [0,1]";
+        const auto gray=std::uint32_t(std::lround(*value*255));
+        if ((mask.preview[i]&0x00ffffffU)!=gray*0x010101U)
+            return "native mask preview RGB must be the rounded grayscale coverage";
+    }
+    return {};
+}
 
 using detail::validateLayerMask;
 
@@ -435,9 +521,46 @@ ValidationResult validate(const Document &document)
 
     if (document.formatVersion.minor < 24 && !document.relations.empty())
         addIssue(result, ValidationCode::UnsupportedFormatVersion, "relations", "selection and layer relations require format 1.24");
+    if (document.formatVersion.minor < 32 && !document.relations.slices.empty())
+        addIssue(result, ValidationCode::UnsupportedFormatVersion, "relations.slices", "layer slices require format 1.32");
+    if (document.formatVersion.minor < 35 && !document.relations.guides.empty())
+        addIssue(result, ValidationCode::UnsupportedFormatVersion, "relations.guides", "document guides require format 1.35");
+    if (document.formatVersion.minor < 48 && !document.notes.empty())
+        addIssue(result, ValidationCode::UnsupportedFormatVersion, "notes", "document notes require format 1.48");
+    std::unordered_set<std::string_view> noteIds;
+    noteIds.reserve(document.notes.size());
+    for (const auto &note : document.notes) {
+        const auto validText=[](const std::string &value) {
+            return value.find('\0')==std::string::npos && ii::core::valid_utf8(value);
+        };
+        if (note.id.empty() || !noteIds.insert(note.id).second || !validText(note.id) ||
+            !validText(note.text) || !validText(note.author) || !std::isfinite(note.x) ||
+            !std::isfinite(note.y) || (note.iconArgb && (*note.iconArgb>>24)!=255U))
+            addIssue(result, ValidationCode::InvalidDocumentNote, "notes",
+                     "note IDs, UTF-8 text, coordinates and optional opaque icon colors must be valid");
+    }
+    if (document.formatVersion.minor < 49 && !document.countGroups.empty())
+        addIssue(result, ValidationCode::UnsupportedFormatVersion, "countGroups", "document counts require format 1.49");
+    std::unordered_set<std::string_view> countGroups, countMarkers;
+    for (const auto &group : document.countGroups) {
+        const auto validText=[](const std::string &value) {
+            return !value.empty() && value.find('\0')==std::string::npos && ii::core::valid_utf8(value);
+        };
+        if (!validText(group.id) || !validText(group.name) || !countGroups.insert(group.id).second ||
+            (group.colorArgb>>24)!=255U || group.markerSize<1 || group.markerSize>10 ||
+            group.labelSize<8 || group.labelSize>72)
+            addIssue(result,ValidationCode::InvalidDocumentCount,"countGroups","count group identity or presentation is invalid");
+        for (const auto &marker:group.markers)
+            if (!validText(marker.id) || !countMarkers.insert(marker.id).second ||
+                !std::isfinite(marker.x) || !std::isfinite(marker.y))
+                addIssue(result,ValidationCode::InvalidDocumentCount,"countGroups.markers","count marker identity or coordinates are invalid");
+    }
     if (document.formatVersion.minor < 30 && std::ranges::any_of(document.relations.groups.groups(),
             [](const auto &group) { return group.mask.has_value() || !group.emptyAboveLayerId.empty(); }))
         addIssue(result, ValidationCode::UnsupportedFormatVersion, "relations.groups", "group masks and empty-group anchors require format 1.30");
+    if (document.formatVersion.minor < 41 && std::ranges::any_of(document.relations.groups.groups(),
+            [](const auto &group) { return group.appearance!=LayerGroupAppearance{}; }))
+        addIssue(result, ValidationCode::UnsupportedFormatVersion, "relations.groups", "group appearance requires format 1.41");
     if (const auto error=document.relations.validate(document); !error.empty())
         addIssue(result, ValidationCode::InvalidSelectionLayerRelations, "relations", error);
 
@@ -458,6 +581,56 @@ ValidationResult validate(const Document &document)
         addIssue(result,ValidationCode::InvalidPixelAspectRatio,"pixelAspectRatio","pixel aspect must be a positive rational");
     if (document.formatVersion.minor<27 && document.pixelAspectRatio!=DocumentPixelAspectRatio{})
         addIssue(result,ValidationCode::UnsupportedFormatVersion,"pixelAspectRatio","non-default pixel aspect requires format 1.27");
+    if (document.colorEncoding) {
+        const auto &value=*document.colorEncoding;
+        bool validSpots=value.model==DocumentColorModel::Multichannel ?
+            document.formatVersion.minor>=44 && !value.channels.empty() && value.channels.size()<=56 : value.channels.empty();
+        for (const auto &ink:value.channels) {
+            if (ink.name.empty() || ink.name.size()>1024 ||
+                static_cast<unsigned>(ink.kind)>static_cast<unsigned>(DocumentChannelKind::Alpha)) validSpots=false;
+            if (ink.kind==DocumentChannelKind::Alpha) {
+                if (!ink.curve.empty() || ink.lab!=std::array<double,3>{}) validSpots=false;
+                continue;
+            }
+            if (!std::isfinite(ink.lab[0]) || ink.lab[0]<0 || ink.lab[0]>100 ||
+                !std::isfinite(ink.lab[1]) || ink.lab[1]<-128 || ink.lab[1]>127 ||
+                !std::isfinite(ink.lab[2]) || ink.lab[2]<-128 || ink.lab[2]>127 ||
+                ink.curve.size()<2 || ink.curve.size()>1024 ||
+                (!ink.curve.empty() && (ink.curve.front().input!=0 || ink.curve.back().input!=1))) validSpots=false;
+            double previous=-1;
+            for (const auto &point:ink.curve) {
+                if (!unitValue(point.input) || !unitValue(point.output) || point.input<=previous) validSpots=false;
+                previous=point.input;
+            }
+        }
+        if (document.formatVersion.minor<42 || static_cast<unsigned>(value.model)>static_cast<unsigned>(DocumentColorModel::Multichannel) ||
+            (value.depth!=DocumentSampleDepth::U8 && value.depth!=DocumentSampleDepth::U16 && value.depth!=DocumentSampleDepth::F32) ||
+            (value.depth==DocumentSampleDepth::F32 && value.model!=DocumentColorModel::Gray && value.model!=DocumentColorModel::Rgb) ||
+            static_cast<unsigned>(value.intent)>static_cast<unsigned>(DocumentRenderingIntent::Absolute) ||
+            !validSpots || !validProfileBytes(value.working) || !validProfileBytes(value.preview))
+            addIssue(result,ValidationCode::InvalidColorEncoding,"colorEncoding","document color encoding or ICC profile is invalid");
+    }
+    if (document.pixelsPerInch && (!std::isfinite(*document.pixelsPerInch) || *document.pixelsPerInch<=0))
+        addIssue(result,ValidationCode::InvalidPhysicalResolution,"pixelsPerInch","physical resolution must be finite and positive");
+    if (document.pixelsPerInch && document.formatVersion.minor<33)
+        addIssue(result,ValidationCode::UnsupportedFormatVersion,"pixelsPerInch","physical resolution requires format 1.33");
+    if (document.measurementScale && !validMeasurementScale(*document.measurementScale))
+        addIssue(result,ValidationCode::InvalidPhysicalResolution,"measurementScale","measurement calibration is invalid");
+    if (document.measurementScale && document.formatVersion.minor<38)
+        addIssue(result,ValidationCode::UnsupportedFormatVersion,"measurementScale","measurement calibration requires format 1.38");
+    if (document.workPathAssetId && (document.workPathAssetId->empty() || !findVectorAsset(document,*document.workPathAssetId)))
+        addIssue(result,ValidationCode::InvalidVectorAsset,"workPathAssetId","work path must reference a document-owned vector asset");
+    if (document.workPathAssetId && document.formatVersion.minor<39)
+        addIssue(result,ValidationCode::UnsupportedFormatVersion,"workPathAssetId","work paths require format 1.39");
+    if (!document.workPathAssetId && document.workPathOrigin!=CanvasOrigin{})
+        addIssue(result,ValidationCode::InvalidVectorAsset,"workPathOrigin","a missing work path cannot have an origin");
+    const auto &workTransform=document.workPathTransform;
+    const auto workDeterminant=workTransform.m11*workTransform.m22-workTransform.m12*workTransform.m21;
+    if (!hasFiniteTransform(workTransform) || !std::isfinite(workDeterminant) || std::abs(workDeterminant)<=1e-12)
+        addIssue(result,ValidationCode::InvalidVectorAsset,"workPathTransform","work path transform must be finite and invertible");
+    if (!document.workPathAssetId && (workTransform.m11!=1 || workTransform.m12!=0 || workTransform.m21!=0 ||
+        workTransform.m22!=1 || workTransform.translationX!=0 || workTransform.translationY!=0))
+        addIssue(result,ValidationCode::InvalidVectorAsset,"workPathTransform","a missing work path cannot have a transform");
     const std::int64_t canvasRight = static_cast<std::int64_t>(canvasOrigin(document).x)
         + document.extent.width;
     const std::int64_t canvasBottom = static_cast<std::int64_t>(canvasOrigin(document).y)
@@ -609,6 +782,20 @@ ValidationResult validate(const Document &document)
             if (!error.empty()) addIssue(result,ValidationCode::InvalidLayerContent,"assets["+std::to_string(index)+"]",error);
         } else if (const auto *raster = std::get_if<RasterAsset>(&asset)) {
             validateRasterAsset(*raster, index, result);
+            if (auto error=nativeColorError(document,*raster); !error.empty())
+                addIssue(result,ValidationCode::InvalidColorEncoding,"assets["+std::to_string(index)+"].nativeColor",std::move(error));
+            if (auto error=nativeMaskError(document,*raster); !error.empty())
+                addIssue(result,ValidationCode::InvalidColorEncoding,"assets["+std::to_string(index)+"].nativeMask",std::move(error));
+            if (raster->scene3D && (document.formatVersion.minor<34 || raster->scene3D->empty()))
+                addIssue(result,ValidationCode::InvalidScene3D,"assets["+std::to_string(index)+"].scene3D",
+                         "3D source archives must be nonempty and require format 1.34");
+            if (raster->textSource && (document.formatVersion.minor<50 || raster->scene3D || raster->nativeMask ||
+                raster->textSource->text.empty() || raster->textSource->fontFamily.empty() ||
+                raster->textSource->text.find('\0')!=std::string::npos || raster->textSource->fontFamily.find('\0')!=std::string::npos ||
+                !ii::core::valid_utf8(raster->textSource->text) || !ii::core::valid_utf8(raster->textSource->fontFamily) ||
+                !std::isfinite(raster->textSource->fontSize) || raster->textSource->fontSize<=0))
+                addIssue(result,ValidationCode::InvalidLayerContent,"assets["+std::to_string(index)+"].textSource",
+                         "text sources require format 1.50, valid text, font, size and a compatible raster");
         } else if (const auto *vector = std::get_if<VectorAsset>(&asset)) {
             validateVectorAsset(*vector, index, result);
             if (vector->shape && document.formatVersion.minor < 26)
@@ -880,6 +1067,39 @@ ValidationResult validate(const Document &document)
             }
         }
         validateMotion(document, properties, layerPath + ".properties", result);
+        if (const auto *dynamic=std::get_if<DynamicBitmapLayer>(&layer);dynamic && !dynamic->originalFrames.empty()) {
+            const auto range=properties.frameRange;
+            const auto count=range && range->firstFrame<=range->lastFrame
+                ? std::uint64_t(range->lastFrame)-range->firstFrame+1 : 0;
+            bool valid=document.formatVersion.minor>=37 && count && range->lastFrame<document.timeline.frameCount &&
+                dynamic->originalFrames.front().offset==0;
+            std::optional<FrameIndex> prior;
+            for (const auto &entry:dynamic->originalFrames) {
+                const auto *asset=findAsset(document,entry.assetId);
+                const auto *raster=asset ? std::get_if<RasterAsset>(asset) : nullptr;
+                // Original entries beyond a trimmed exposure remain owned so
+                // extending the range can reveal the same footage again.
+                if ((prior && entry.offset<=*prior) || !asset ||
+                    (!raster && !std::holds_alternative<ChunkedRasterAsset>(*asset)) || (raster && raster->scene3D)) valid=false;
+                prior=entry.offset;
+            }
+            if (!valid) addIssue(result,ValidationCode::InvalidVideoPlayback,layerPath+".originalFrames",
+                "original dynamic video frames require format 1.37 and ordered, owned bitmap assets");
+        }
+        if (const auto *dynamic=std::get_if<DynamicBitmapLayer>(&layer);dynamic && dynamic->sourceFootage) {
+            const auto &footage=*dynamic->sourceFootage;
+            bool valid=document.formatVersion.minor>=40 && !dynamic->originalFrames.empty() &&
+                footage.frameRate.numerator && footage.frameRate.denominator && !footage.frames.empty();
+            std::optional<CanvasExtent> extent;
+            for (const auto &id:footage.frames) {
+                const auto *raster=findRasterAsset(document,id);
+                if (!raster || raster->scene3D) {valid=false;continue;}
+                const CanvasExtent current{raster->pixels.width,raster->pixels.height};
+                if (extent && *extent!=current) valid=false;else extent=current;
+            }
+            if (!valid) addIssue(result,ValidationCode::InvalidVideoPlayback,layerPath+".sourceFootage",
+                "original footage requires format 1.40, a frame rate and matching owned raster frames");
+        }
         if (const auto *video = std::get_if<VideoLayer>(&layer)) {
             const auto *source = staticLayerSource(layer);
             const auto *asset = source ? findVideoAsset(document, source->assetId) : nullptr;
@@ -902,6 +1122,22 @@ ValidationResult validate(const Document &document)
                 if (document.formatVersion.minor<31 || invalidRange || count!=playback.frameMap.size() || invalidEntry)
                     addIssue(result,ValidationCode::InvalidVideoPlayback,layerPath+".playback.frameMap",
                              "explicit video frames require format 1.31, the complete exposure and valid source indices");
+            }
+            if (!playback.editedFrames.empty()) {
+                const auto range=properties.frameRange.value_or(LayerFrameRange{0,document.timeline.frameCount ? document.timeline.frameCount-1 : 0});
+                const auto count=range.firstFrame<=range.lastFrame ? std::uint64_t(range.lastFrame)-range.firstFrame+1 : 0;
+                bool valid=document.formatVersion.minor>=36 && count && range.lastFrame<document.timeline.frameCount && asset && !asset->frames.empty();
+                std::optional<FrameIndex> prior;
+                for (const auto &entry:playback.editedFrames) {
+                    const auto *edited=findRasterAsset(document,entry.assetId);
+                    if ((prior && entry.offset<=*prior) || entry.offset>=count || !edited || edited->scene3D ||
+                        (asset && !asset->frames.empty() && edited &&
+                         (edited->pixels.width!=asset->frames.front().width || edited->pixels.height!=asset->frames.front().height)))
+                        valid=false;
+                    prior=entry.offset;
+                }
+                if (!valid) addIssue(result,ValidationCode::InvalidVideoPlayback,layerPath+".playback.editedFrames",
+                    "edited video frames require format 1.36, distinct exposure offsets and equal-sized raster assets");
             }
         }
 

@@ -10,6 +10,7 @@
 #include <limits>
 #include <iomanip>
 #include <locale>
+#include <map>
 #include <memory>
 #include <sstream>
 #include <stdexcept>
@@ -18,6 +19,28 @@
 #include <type_traits>
 
 using namespace iiSharedCanvas;
+
+// The pure geometry bridge owns its temporary copies and never retains the
+// caller's arrays. Failure leaves the caller's output array untouched.
+int iisc_slice_auto_layout(IiscSliceRectangle canvas,const IiscSliceRectangle *input,size_t count,size_t budget,
+                           IiscSliceRectangle *output,size_t capacity,size_t *required)
+{
+    if (!required || (count && !input) || count > budget/4 || (!output && capacity)) return 0;
+    try {
+        std::vector<CanvasRegion> occupied; occupied.reserve(count);
+        for (std::size_t i=0;i<count;++i)
+            occupied.push_back({{input[i].x,input[i].y},{input[i].width,input[i].height}});
+        auto result=LayerSliceLayout{}.execute({{{canvas.x,canvas.y},{canvas.width,canvas.height}},occupied,budget});
+        if (!result) return 0;
+        if (!output) { *required=result->size(); return 1; }
+        if (capacity<result->size()) return 0;
+        for (std::size_t i=0;i<result->size();++i) {
+            const auto &region=(*result)[i];
+            output[i]={region.origin.x,region.origin.y,region.extent.width,region.extent.height};
+        }
+        *required=result->size(); return 1;
+    } catch (...) { return 0; }
+}
 
 // The declaration order makes the owned document outlive its history and
 // all session helpers, including when Python explicitly closes the handle.
@@ -367,6 +390,80 @@ int iisc_canvas_video_frame_edit(IiscCanvasControl *c,const char *id,int operati
         accepted(v.history.applyVideoSourceFrames(result.plan));
     });
 }
+int iisc_canvas_video_frame_override(IiscCanvasControl *c,const char *id,int operation,uint32_t frame,const char *asset)
+{
+    return invoke(c,[&](auto &owner) {
+        if (operation<0 || operation>2) throw std::invalid_argument("invalid edited video frame operation");
+        const auto layerId=requiredString(id);
+        if (const auto *dynamic=findDynamicBitmapLayer(owner.document,layerId)) {
+            if (!dynamic->properties.frameRange || dynamic->originalFrames.empty())
+                throw std::invalid_argument("dynamic video originals are unavailable");
+            const auto range=*dynamic->properties.frameRange;
+            if (operation!=2 && (frame<range.firstFrame || frame>range.lastFrame))
+                throw std::invalid_argument("frame is outside the video exposure");
+            std::map<FrameIndex,std::string> keys;
+            for (const auto &ownerFrame:owner.document.frames) for (const auto &key:ownerFrame.keyframes)
+                if (key.layerId==layerId) keys.emplace(ownerFrame.index,key.assetId);
+            if (keys.empty() || keys.begin()->first!=0) throw std::invalid_argument("video frame owners are invalid");
+            const auto before=keys;
+            const auto held=[&](FrameIndex position) {
+                const auto next=before.upper_bound(position);
+                return next==before.begin() ? std::string{} : std::prev(next)->second;
+            };
+            if (operation==2) {
+                const auto differs=[&](FrameIndex position) {
+                    const auto *original=dynamicVideoOriginalAt(*dynamic,position);
+                    return original && held(position)!=*original;
+                };
+                bool changed=differs(range.firstFrame);
+                if (!changed) for (const auto &entry:dynamic->originalFrames)
+                    if (entry.offset<=range.lastFrame-range.firstFrame &&
+                        differs(FrameIndex(range.firstFrame+entry.offset))) {changed=true;break;}
+                if (!changed) for (const auto &[position,value]:before)
+                    if (position>=range.firstFrame && position<=range.lastFrame && differs(position)) {changed=true;break;}
+                if (!changed) return;
+                keys.erase(keys.lower_bound(range.firstFrame),keys.upper_bound(range.lastFrame));
+                for (const auto &entry:dynamic->originalFrames)
+                    if (entry.offset<=range.lastFrame-range.firstFrame)
+                        keys[FrameIndex(range.firstFrame+entry.offset)]=entry.assetId;
+                if (range.lastFrame<owner.document.timeline.frameCount-1 && !keys.contains(FrameIndex(range.lastFrame+1)))
+                    keys.emplace(FrameIndex(range.lastFrame+1),held(FrameIndex(range.lastFrame+1)));
+            } else {
+                const auto *original=dynamicVideoOriginalAt(*dynamic,frame);
+                if (!original) throw std::invalid_argument("original video frame is unavailable");
+                const auto desired=operation==0 ? std::string(requiredString(asset)) : *original;
+                if (held(frame)==desired) return;
+                keys[frame]=desired;
+                if (frame<owner.document.timeline.frameCount-1 && !keys.contains(FrameIndex(frame+1)))
+                    keys.emplace(FrameIndex(frame+1),held(FrameIndex(frame+1)));
+            }
+            std::vector<KeyframePlacement> placements;placements.reserve(keys.size());
+            for (auto &[position,value]:keys) placements.push_back({position,std::move(value)});
+            accepted(owner.history.setDynamicVideoFrames(layerId,std::move(placements),"Edit video frame"));
+            return;
+        }
+        const auto *video=findVideoLayer(owner.document,layerId);
+        if (!video || !owner.document.timeline.frameCount) throw std::invalid_argument("video layer was not found");
+        const auto range=video->properties.frameRange.value_or(LayerFrameRange{0,owner.document.timeline.frameCount-1});
+        if (operation!=2 && (frame<range.firstFrame || frame>range.lastFrame))
+            throw std::invalid_argument("frame is outside the video exposure");
+        auto playback=video->playback;
+        if (operation==2) playback.editedFrames.clear();
+        else {
+            const auto offset=FrameIndex(frame-range.firstFrame);
+            auto found=std::lower_bound(playback.editedFrames.begin(),playback.editedFrames.end(),offset,
+                [](const VideoFrameOverride &entry,FrameIndex value){return entry.offset<value;});
+            if (operation==1) {
+                if (found!=playback.editedFrames.end() && found->offset==offset) playback.editedFrames.erase(found);
+            } else {
+                const auto name=requiredString(asset);
+                if (found!=playback.editedFrames.end() && found->offset==offset) found->assetId=name;
+                else playback.editedFrames.insert(found,{offset,name});
+            }
+        }
+        accepted(owner.history.setVideoPlayback(layerId,std::move(playback),"Edit video frame override"));
+    });
+}
 int iisc_canvas_composite(IiscCanvasControl *c,const char *const *ids,size_t idCount,uint32_t frame,
     int32_t x,int32_t y,int32_t width,int32_t height,int32_t outWidth,int32_t outHeight,int sampling,
     const uint8_t *selection,size_t selectionSize,uint32_t *output,size_t count)
@@ -433,6 +530,31 @@ int iisc_canvas_selected_svg(IiscCanvasControl *c,const char *const *ids,size_t 
         json+="]}"; jsonOutput(json,output,capacity,required);
     });
 }
+int iisc_canvas_put_text_layer(IiscCanvasControl *c,const char *asset,const char *layer,const char *text,const char *family,
+    double size,uint32_t color,int32_t width,int32_t height,const uint32_t *pixels,size_t count,size_t maximum)
+{
+    return invoke(c,[&](auto &v) {
+        if (!pixels || width<=0 || height<=0 || !maximum ||
+            std::uint64_t(width)*std::uint64_t(height)!=count || count>maximum || !std::isfinite(size) || size<=0)
+            throw std::invalid_argument("invalid text preview or pixel budget");
+        const auto id=requiredString(asset),layerId=requiredString(layer);
+        RasterAsset content{id,{width,height,std::vector<std::uint32_t>(pixels,pixels+count)}};
+        content.textSource=std::make_shared<const TextRasterSource>(TextRasterSource{requiredString(text),requiredString(family),size,color});
+        accepted(v.history.insertLayerWithAsset(std::move(content),StaticBitmapLayer{{layerId,layerId},StaticSource{id}}));
+    });
+}
+int iisc_canvas_text_source(IiscCanvasControl *c,const char *asset,uint8_t *output,size_t capacity,size_t *required)
+{
+    return invoke(c,[&](auto &v) {
+        const auto* raster=findRasterAsset(v.document,requiredString(asset));
+        if (!raster || !raster->textSource) throw std::invalid_argument("the asset has no text source");
+        const auto& source=*raster->textSource;std::string json="{\"text\":";jsonString(json,source.text);
+        json+=",\"font_family\":";jsonString(json,source.fontFamily);
+        std::ostringstream number;number.imbue(std::locale::classic());number<<std::setprecision(17)<<source.fontSize;
+        json+=",\"font_size\":"+number.str()+",\"argb\":"+std::to_string(source.argb)+"}";
+        jsonOutput(json,output,capacity,required);
+    });
+}
 int iisc_canvas_put_fill(IiscCanvasControl *c,const char *id,const char *layer,const IiscFillSpec *spec)
 {
     return invoke(c,[&](auto &v) {
@@ -474,6 +596,66 @@ int iisc_canvas_styles(IiscCanvasControl *c,const char *id,const IiscLayerStyle 
             appearance.styles.effects.push_back(effect);
         }
         accepted(v.history.setLayerAppearance(id,std::move(appearance)));
+    });
+}
+int iisc_canvas_group_appearance_set(IiscCanvasControl *c,const char *id,int mode,
+    const IiscGroupAppearance *spec,const IiscLayerStyle *styles,size_t count)
+{
+    return invoke(c,[&](auto &v) {
+        requiredString(id);
+        if (!spec || (!styles && count) || count>64 || (mode!=0 && mode!=1) ||
+            spec->blend_mode<0 || spec->blend_mode>static_cast<int>(RasterBlendMode::Dissolve) ||
+            spec->blend_if_channel<0 || spec->blend_if_channel>static_cast<int>(BlendIfChannel::Blue))
+            throw std::invalid_argument("invalid group appearance input");
+        if (!v.document.relations.groups.find(id)) throw std::invalid_argument("group was not found");
+        const auto locks=v.document.relations.locks.effectiveGroup(v.document,id);
+        if (hasLayerLock(locks,LayerLock::Pixels) || hasLayerLock(locks,LayerLock::Transparency))
+            throw std::invalid_argument("group is locked");
+        LayerGroupAppearance a;
+        a.opacity=spec->opacity;a.fillOpacity=spec->fill_opacity;
+        a.blendMode=static_cast<RasterBlendMode>(spec->blend_mode);
+        a.blendClippedAsGroup=boolean(spec->blend_clipped_as_group);
+        if (boolean(spec->has_blend_if)) {
+            a.blendIf=BlendIf{static_cast<BlendIfChannel>(spec->blend_if_channel),
+                {spec->source[0],spec->source[1],spec->source[2],spec->source[3]},
+                {spec->backdrop[0],spec->backdrop[1],spec->backdrop[2],spec->backdrop[3]}};
+        }
+        a.styles.effects.reserve(count);
+        for (size_t i=0;i<count;++i) {
+            const auto &s=styles[i];
+            if (s.kind<0 || s.kind>static_cast<int>(LayerStyleKind::Bevel))
+                throw std::invalid_argument("unknown group style kind");
+            a.styles.effects.push_back({static_cast<LayerStyleKind>(s.kind),boolean(s.enabled),s.color,
+                                        s.opacity,s.radius,s.offset_x,s.offset_y});
+        }
+        auto next=v.document.relations;
+        if (!next.groups.setAppearance(id,std::move(a)) || !next.groups.setMode(id,static_cast<LayerGroupMode>(mode)))
+            throw std::invalid_argument("invalid group or appearance");
+        accepted(v.history.setSelectionLayerRelations(std::move(next)));
+    });
+}
+int iisc_canvas_group_appearance_get(IiscCanvasControl *c,const char *id,int *mode,
+    IiscGroupAppearance *out,IiscLayerStyle *styles,size_t capacity,size_t *required)
+{
+    return invoke(c,[&](auto &v) {
+        const auto *group=v.document.relations.groups.find(requiredString(id));
+        if (!group || !mode || !out || !required || (!styles && capacity) ||
+            (styles && capacity<group->appearance.styles.effects.size()))
+            throw std::invalid_argument("invalid group appearance output or capacity");
+        const auto &a=group->appearance;IiscGroupAppearance result{};
+        result.opacity=a.opacity;result.fill_opacity=a.fillOpacity;result.blend_mode=static_cast<int>(a.blendMode);
+        result.blend_clipped_as_group=a.blendClippedAsGroup;result.has_blend_if=a.blendIf.has_value();
+        if (a.blendIf) {
+            result.blend_if_channel=static_cast<int>(a.blendIf->channel);
+            const auto &s=a.blendIf->source,&b=a.blendIf->backdrop;
+            result.source[0]=s.black;result.source[1]=s.blackFade;result.source[2]=s.whiteFade;result.source[3]=s.white;
+            result.backdrop[0]=b.black;result.backdrop[1]=b.blackFade;result.backdrop[2]=b.whiteFade;result.backdrop[3]=b.white;
+        }
+        if (styles) for (size_t i=0;i<a.styles.effects.size();++i) {
+            const auto &e=a.styles.effects[i];
+            styles[i]={static_cast<int>(e.kind),e.enabled,e.color,e.opacity,e.radius,e.offsetX,e.offsetY};
+        }
+        *mode=static_cast<int>(group->mode);*out=result;*required=a.styles.effects.size();
     });
 }
 int iisc_canvas_mask(IiscCanvasControl *c,const char *id,int vector,const IiscMaskSpec *spec)
@@ -542,11 +724,12 @@ int iisc_canvas_slice(IiscCanvasControl *c,const char *layer,uint32_t frame,int3
 int iisc_canvas_arrange(IiscCanvasControl *c,const char *const *ids,size_t count,int action)
 {
     return invoke(c,[&](auto &v) {
-        if (action<0 || action>3) throw std::invalid_argument("unknown arrangement action");
+        if (action<0 || action>static_cast<int>(LayerArrangement::Reverse))
+            throw std::invalid_argument("unknown arrangement action");
         const auto input=layerIds(ids,count);
-        const auto plan=LayerArrangementPlanner{}(v.document,input,static_cast<LayerArrangement>(action));
+        auto plan=LayerArrangementPlanner{}(v.document,input,static_cast<LayerArrangement>(action));
         if (!plan.ok()) throw std::invalid_argument(plan.error);
-        accepted(v.history.applyLayerOrder(plan.order));
+        accepted(v.history.applyLayerArrangement(std::move(plan)));
     });
 }
 int iisc_canvas_align(IiscCanvasControl *c,const IiscLayerGeometry *items,size_t count,
@@ -602,6 +785,20 @@ int iisc_canvas_combine_shapes(IiscCanvasControl *c,const IiscShapeOperand *item
         auto id=result.asset.id;
         accepted(v.history.insertLayerWithAsset(std::move(result.asset),
             StaticVectorLayer{{requiredString(layer),layer},StaticSource{std::move(id)}}));
+    });
+}
+int iisc_canvas_merge_shape(IiscCanvasControl *c,const char *source,const char *asset,const char *layer,
+    double tolerance,size_t segments,size_t nodes,uint64_t work,uint32_t depth)
+{
+    return invoke(c,[&](auto &v) {
+        const auto *original=findVectorAsset(v.document,requiredString(source));
+        if (!original) throw std::invalid_argument("vector asset was not found");
+        auto merged=ShapeMerge{}.execute({*original,{tolerance,segments,nodes,work,depth}});
+        if (!merged.ok()) throw std::invalid_argument(merged.error);
+        merged.asset.id=requiredString(asset);const auto resultId=merged.asset.id;
+        const auto layerId=requiredString(layer);
+        accepted(v.history.insertLayerWithAsset(std::move(merged.asset),
+            StaticVectorLayer{{layerId,layerId},StaticSource{resultId}}));
     });
 }
 int iisc_canvas_vector_command(IiscCanvasControl *c,const char *asset,size_t path,size_t index,IiscVectorCommand *output)
@@ -680,6 +877,415 @@ int iisc_canvas_set_pixel_aspect(IiscCanvasControl *c,uint32_t numerator,uint32_
 {
     return invoke(c,[&](auto &v) { accepted(v.history.setPixelAspectRatio({numerator,denominator})); });
 }
+int iisc_canvas_physical_resolution(IiscCanvasControl *c,int *present,double *resolution)
+{
+    return invoke(c,[&](auto &v) {
+        if (!present || !resolution) throw std::invalid_argument("missing physical resolution output");
+        *present=v.document.pixelsPerInch.has_value() ? 1 : 0;
+        *resolution=v.document.pixelsPerInch.value_or(0.);
+    });
+}
+int iisc_canvas_set_physical_resolution(IiscCanvasControl *c,int present,double resolution)
+{
+    return invoke(c,[&](auto &v) {
+        if (present!=0 && present!=1) throw std::invalid_argument("invalid physical resolution presence");
+        accepted(v.history.setPixelsPerInch(present ? std::optional<double>{resolution} : std::nullopt));
+    });
+}
+int iisc_canvas_color_info(IiscCanvasControl *c,uint8_t *output,size_t capacity,size_t *required)
+{
+    return invoke(c,[&](auto &v) {
+        const auto &value=v.document.colorEncoding;
+        if (!value) {jsonOutput("{\"native\":false,\"model\":1,\"depth\":8}",output,capacity,required);return;}
+        std::string result="{\"native\":true,\"model\":"+std::to_string(static_cast<unsigned>(value->model))+
+            ",\"depth\":"+std::to_string(static_cast<unsigned>(value->depth))+",\"intent\":"+
+            std::to_string(static_cast<unsigned>(value->intent))+",\"black_point_compensation\":"+
+            (value->blackPointCompensation ? "true" : "false")+",\"working_id\":";
+        jsonString(result,value->working.id);result+=",\"preview_id\":";jsonString(result,value->preview.id);
+        result+=",\"channels\":[";
+        for (std::size_t i=0;i<value->channels.size();++i) {
+            if (i) result+=',';
+            const auto &ink=value->channels[i];result+="{\"kind\":";
+            jsonString(result,ink.kind==DocumentChannelKind::Alpha ? "alpha" : "spot");
+            result+=",\"name\":";jsonString(result,ink.name);
+            std::ostringstream numbers;numbers.imbue(std::locale::classic());
+            numbers<<std::setprecision(std::numeric_limits<double>::max_digits10)
+                   <<",\"lab\":["<<ink.lab[0]<<','<<ink.lab[1]<<','<<ink.lab[2]<<"],\"curve\":[";
+            for (std::size_t p=0;p<ink.curve.size();++p) {
+                if (p) numbers<<',';
+                numbers<<'['<<ink.curve[p].input<<','<<ink.curve[p].output<<']';
+            }
+            numbers<<"]}";result+=numbers.str();
+        }
+        result+="]}";
+        jsonOutput(result,output,capacity,required);
+    });
+}
+int iisc_canvas_color_profile(IiscCanvasControl *c,int which,uint8_t *output,size_t capacity,size_t *required)
+{
+    return invoke(c,[&](auto &v) {
+        if (!v.document.colorEncoding || (which!=0 && which!=1) || !required)
+            throw std::invalid_argument("missing color profile or output size");
+        const auto &bytes=which==0 ? v.document.colorEncoding->working.bytes : v.document.colorEncoding->preview.bytes;
+        *required=bytes.size();
+        if (output) {if (capacity<bytes.size()) throw std::invalid_argument("output buffer too small");
+            std::copy(bytes.begin(),bytes.end(),output);}
+    });
+}
+int iisc_canvas_native_color(IiscCanvasControl *c,const char *id,IiscNativeColorInfo *info,
+                             uint8_t *output,size_t capacity,size_t *required)
+{
+    return invoke(c,[&](auto &v) {
+        const auto *asset=findRasterAsset(v.document,requiredString(id));
+        if (!asset || !asset->nativeColor || !info || !required) throw std::invalid_argument("native raster was not found");
+        const auto &bytes=asset->nativeColor->samples;
+        if (output && capacity<bytes.size()) throw std::invalid_argument("output buffer too small");
+        if (output) std::copy(bytes.begin(),bytes.end(),output);
+        *required=bytes.size();*info={asset->pixels.width,asset->pixels.height,int(asset->nativeColor->alpha)};
+    });
+}
+int iisc_canvas_native_mask(IiscCanvasControl *c,const char *id,IiscNativeMaskInfo *info,
+                            uint8_t *output,size_t capacity,size_t *required)
+{
+    return invoke(c,[&](auto &v) {
+        const auto *asset=findRasterAsset(v.document,requiredString(id));
+        if (!asset || !asset->nativeMask || !info || !required) throw std::invalid_argument("native mask was not found");
+        const auto &bytes=asset->nativeMask->samples;
+        if (output && capacity<bytes.size()) throw std::invalid_argument("output buffer too small");
+        if (output) std::copy(bytes.begin(),bytes.end(),output);
+        *required=bytes.size();
+        *info={asset->pixels.width,asset->pixels.height,static_cast<int32_t>(asset->nativeMask->depth)};
+    });
+}
+int iisc_canvas_raster_preview(IiscCanvasControl *c,const char *id,IiscNativeColorInfo *info,
+                               uint32_t *output,size_t capacity,size_t *required)
+{
+    return invoke(c,[&](auto &v) {
+        const auto *asset=findRasterAsset(v.document,requiredString(id));
+        if (!asset || !info || !required) throw std::invalid_argument("raster was not found");
+        const auto &pixels=asset->pixels.pixels;
+        if (output && capacity<pixels.size()) throw std::invalid_argument("output buffer too small");
+        if (output) std::copy(pixels.begin(),pixels.end(),output);
+        *required=pixels.size();*info={asset->pixels.width,asset->pixels.height,
+            asset->nativeColor ? int(asset->nativeColor->alpha) : -1};
+    });
+}
+int iisc_canvas_apply_color_channels(IiscCanvasControl *c,const IiscColorEncoding *encoding,
+                                     const IiscColorChannel *channels,size_t channelCount,
+                                     const IiscColorRaster *rasters,size_t count,uint64_t revision)
+{
+    return invoke(c,[&](auto &v) {
+        const auto budget=v.history.limits().maximumBitmapInputBytes;
+        if ((count && !rasters) || count>v.document.assets.size() || count>65536 ||
+            (channelCount && !channels) || channelCount>56 ||
+            (channelCount && (!encoding || encoding->model!=4)) ||
+            (encoding && encoding->model==4 && !channelCount))
+            throw std::invalid_argument("invalid native raster array");
+        std::optional<DocumentColorEncoding> target;
+        std::size_t total=0;
+        const auto charge=[&](std::size_t amount) {
+            if (total>budget || amount>budget-total) throw std::invalid_argument("native color input exceeds its budget");
+            total+=amount;
+        };
+        if (encoding) {
+            if (encoding->model<0 || encoding->model>4 ||
+                (encoding->depth!=8 && encoding->depth!=16 && encoding->depth!=32) ||
+                encoding->intent<0 || encoding->intent>3 ||
+                (encoding->black_point_compensation!=0 && encoding->black_point_compensation!=1) ||
+                !encoding->working_bytes || !encoding->preview_bytes ||
+                encoding->working_size>64U*1024U*1024U || encoding->preview_size>64U*1024U*1024U)
+                throw std::invalid_argument("invalid color encoding input");
+            charge(encoding->working_size);charge(encoding->preview_size);
+            DocumentColorEncoding value;
+            value.model=static_cast<DocumentColorModel>(encoding->model);value.depth=static_cast<DocumentSampleDepth>(encoding->depth);
+            value.intent=static_cast<DocumentRenderingIntent>(encoding->intent);
+            value.blackPointCompensation=encoding->black_point_compensation!=0;
+            value.working={requiredString(encoding->working_id),{encoding->working_bytes,encoding->working_bytes+encoding->working_size}};
+            value.preview={requiredString(encoding->preview_id),{encoding->preview_bytes,encoding->preview_bytes+encoding->preview_size}};
+            value.channels.reserve(channelCount);
+            for (std::size_t i=0;i<channelCount;++i) {
+                const auto &entry=channels[i];
+                if (entry.kind<0 || entry.kind>1 || entry.curve_size>1024 || (entry.curve_size && !entry.curve))
+                    throw std::invalid_argument("invalid multichannel definition");
+                DocumentColorChannel channel;channel.kind=static_cast<DocumentChannelKind>(entry.kind);
+                channel.name=requiredString(entry.name);charge(channel.name.size());
+                channel.lab={entry.lab[0],entry.lab[1],entry.lab[2]};
+                charge(entry.curve_size*sizeof(DocumentInkCurvePoint));channel.curve.reserve(entry.curve_size);
+                for (std::size_t p=0;p<entry.curve_size;++p)
+                    channel.curve.push_back({entry.curve[p].input,entry.curve[p].output});
+                value.channels.push_back(std::move(channel));
+            }
+            target=std::move(value);
+        }
+        std::vector<RasterAsset> replacements;replacements.reserve(count);
+        for (std::size_t i=0;i<count;++i) {
+            const auto &item=rasters[i];
+            if (item.width<=0 || item.height<=0 || std::uint64_t(item.width)*item.height!=item.pixel_count ||
+                !item.preview || (item.has_native!=0 && item.has_native!=1) || (item.alpha!=0 && item.alpha!=1) ||
+                (item.has_native && (!encoding || !item.samples)) || (!item.has_native && item.sample_size))
+                throw std::invalid_argument("invalid native raster input");
+            if (item.pixel_count>std::numeric_limits<std::size_t>::max()/8) throw std::invalid_argument("raster size overflow");
+            charge(item.pixel_count*(item.has_native ? 8 : 4));charge(item.sample_size);
+            RasterAsset value;value.id=requiredString(item.id);value.pixels.width=item.width;value.pixels.height=item.height;
+            value.pixels.pixels.assign(item.preview,item.preview+item.pixel_count);
+            if (item.has_native) {
+                NativeRasterColor color{item.alpha!=0,{item.samples,item.samples+item.sample_size},value.pixels.pixels};
+                value.nativeColor=std::make_shared<const NativeRasterColor>(std::move(color));
+            }
+            replacements.push_back(std::move(value));
+        }
+        accepted(v.history.replaceColorRasters(std::move(target),std::move(replacements),revision));
+    });
+}
+int iisc_canvas_apply_color(IiscCanvasControl *c,const IiscColorEncoding *encoding,
+                            const IiscColorRaster *rasters,size_t count,uint64_t revision)
+{
+    return iisc_canvas_apply_color_channels(c,encoding,nullptr,0,rasters,count,revision);
+}
+
+int iisc_canvas_measurement_scale(IiscCanvasControl *c,uint8_t *output,size_t capacity,size_t *required)
+{
+    return invoke(c,[&](auto &v) {
+        const auto scale=v.document.measurementScale.value_or(DocumentMeasurementScale{});
+        std::ostringstream values;values.imbue(std::locale::classic());
+        values<<std::setprecision(std::numeric_limits<double>::max_digits10)
+              <<"{\"custom\":"<<(v.document.measurementScale ? "true" : "false")
+              <<",\"pixel_length\":"<<scale.pixelLength<<",\"logical_length\":"<<scale.logicalLength
+              <<",\"logical_unit\":";
+        if (!values) throw std::runtime_error("cannot encode measurement scale");
+        auto result=values.str();jsonString(result,scale.logicalUnit);result+='}';
+        jsonOutput(result,output,capacity,required);
+    });
+}
+int iisc_canvas_set_measurement_scale(IiscCanvasControl *c,int present,double pixels,double logical,const char *unit)
+{
+    return invoke(c,[&](auto &v) {
+        if (present!=0 && present!=1) throw std::invalid_argument("invalid measurement scale presence");
+        std::optional<DocumentMeasurementScale> scale;
+        if (present) scale=DocumentMeasurementScale{pixels,logical,requiredString(unit)};
+        accepted(v.history.setMeasurementScale(std::move(scale)));
+    });
+}
+int iisc_canvas_document_notes(IiscCanvasControl *c,uint8_t *output,size_t capacity,size_t *required)
+{
+    return invoke(c,[&](auto &v) {
+        std::string result="[";
+        for (std::size_t i=0;i<v.document.notes.size();++i) {
+            const auto &note=v.document.notes[i];if (i) result+=',';
+            result+="{\"id\":";jsonString(result,note.id);result+=",\"text\":";
+            jsonString(result,note.text);result+=",\"author\":";jsonString(result,note.author);
+            std::ostringstream coordinates;coordinates.imbue(std::locale::classic());
+            coordinates<<std::setprecision(std::numeric_limits<double>::max_digits10)
+                       <<",\"x\":"<<note.x<<",\"y\":"<<note.y<<",\"color_argb\":";
+            if (!coordinates) throw std::runtime_error("cannot encode note coordinates");
+            result+=coordinates.str();
+            result+=note.iconArgb ? std::to_string(*note.iconArgb) : "null";
+            result+='}';
+        }
+        result+=']';jsonOutput(result,output,capacity,required);
+    });
+}
+int iisc_canvas_set_document_notes(IiscCanvasControl *c,const IiscDocumentNote *notes,size_t count)
+{
+    return invoke(c,[&](auto &v) {
+        if (count>65536 || (count && !notes)) throw std::invalid_argument("invalid document note collection");
+        std::vector<DocumentNote> values;values.reserve(count);
+        for (std::size_t i=0;i<count;++i) {
+            const auto &note=notes[i];
+            if (note.has_color!=0 && note.has_color!=1) throw std::invalid_argument("invalid note color presence");
+            values.push_back({requiredString(note.id),requiredString(note.text),requiredString(note.author),note.x,note.y,
+                note.has_color ? std::optional<std::uint32_t>{note.color_argb} : std::nullopt});
+        }
+        accepted(v.history.setDocumentNotes(std::move(values)));
+    });
+}
+int iisc_canvas_count_groups(IiscCanvasControl *c,uint8_t *output,size_t capacity,size_t *required)
+{
+    return invoke(c,[&](auto &v) {
+        std::string result="[";
+        for (std::size_t i=0;i<v.document.countGroups.size();++i) {
+            const auto &group=v.document.countGroups[i];if (i) result+=',';
+            result+="{\"id\":";jsonString(result,group.id);result+=",\"name\":";jsonString(result,group.name);
+            result+=",\"color_argb\":"+std::to_string(group.colorArgb)+",\"marker_size\":"+std::to_string(group.markerSize)+
+                ",\"label_size\":"+std::to_string(group.labelSize)+",\"visible\":"+(group.visible ? "true" : "false")+",\"markers\":[";
+            for (std::size_t j=0;j<group.markers.size();++j) {
+                const auto &marker=group.markers[j];if (j) result+=',';
+                result+="{\"id\":";jsonString(result,marker.id);
+                std::ostringstream coordinates;coordinates.imbue(std::locale::classic());
+                coordinates<<std::setprecision(std::numeric_limits<double>::max_digits10)
+                           <<",\"x\":"<<marker.x<<",\"y\":"<<marker.y<<'}';
+                if (!coordinates) throw std::runtime_error("cannot encode count marker coordinates");
+                result+=coordinates.str();
+            }
+            result+="]}";
+        }
+        result+=']';jsonOutput(result,output,capacity,required);
+    });
+}
+int iisc_canvas_set_count_groups(IiscCanvasControl *c,const IiscCountGroup *groups,size_t count)
+{
+    return invoke(c,[&](auto &v) {
+        if (count>4096 || (count && !groups)) throw std::invalid_argument("invalid count groups");
+        std::vector<DocumentCountGroup> values;values.reserve(count);std::size_t total=0;
+        for (std::size_t i=0;i<count;++i) {
+            const auto &source=groups[i];
+            if (source.visible!=0 && source.visible!=1) throw std::invalid_argument("invalid count visibility");
+            if (source.marker_count>65536-total || (source.marker_count && !source.markers))
+                throw std::invalid_argument("invalid count markers");
+            total+=source.marker_count;
+            DocumentCountGroup group{requiredString(source.id),requiredString(source.name),source.color_argb,
+                source.marker_size,source.label_size,source.visible!=0,{}};
+            group.markers.reserve(source.marker_count);
+            for (std::size_t j=0;j<source.marker_count;++j) {
+                const auto &marker=source.markers[j];
+                group.markers.push_back({requiredString(marker.id),marker.x,marker.y});
+            }
+            values.push_back(std::move(group));
+        }
+        accepted(v.history.setDocumentCountGroups(std::move(values)));
+    });
+}
+int iisc_canvas_work_path(IiscCanvasControl *c,uint8_t *output,size_t capacity,size_t *required)
+{
+    return invoke(c,[&](auto &v) {
+        std::string result="{\"asset_id\":";
+        if (v.document.workPathAssetId) jsonString(result,*v.document.workPathAssetId);
+        else result+="null";
+        result+=",\"origin\":["+std::to_string(v.document.workPathOrigin.x)+","+
+            std::to_string(v.document.workPathOrigin.y)+"],\"transform\":[";
+        const auto &t=v.document.workPathTransform;std::ostringstream matrix;matrix.imbue(std::locale::classic());
+        matrix<<std::setprecision(std::numeric_limits<double>::max_digits10)<<t.m11<<','<<t.m12<<','<<t.m21<<','
+              <<t.m22<<','<<t.translationX<<','<<t.translationY;
+        if (!matrix) throw std::runtime_error("cannot encode work path transform");
+        result+=matrix.str()+"]}";
+        jsonOutput(result,output,capacity,required);
+    });
+}
+int iisc_canvas_set_work_path(IiscCanvasControl *c,const char *asset,int32_t x,int32_t y)
+{
+    return invoke(c,[&](auto &v) {
+        accepted(v.history.setWorkPath(asset ? std::optional<std::string>{asset} : std::nullopt,{x,y}));
+    });
+}
+int iisc_canvas_trace_alpha_path(IiscCanvasControl *c,const uint32_t *pixels,size_t count,int32_t width,int32_t height,
+        uint8_t threshold,size_t pixelLimit,size_t edgeLimit,size_t commandLimit,uint8_t *output,size_t capacity,size_t *required)
+{
+    return invoke(c,[&](auto &) {
+        if (!pixels || width<=0 || height<=0 || std::uint64_t(width)*std::uint64_t(height)!=count || count>pixelLimit)
+            throw std::invalid_argument("invalid alpha trace input");
+        RasterLayer raster{width,height,std::vector<std::uint32_t>(pixels,pixels+count)};
+        auto traced=AlphaPathTrace{}.execute({raster,"trace",{threshold,pixelLimit,edgeLimit,commandLimit}});
+        if (!traced.ok()) throw std::invalid_argument(traced.error);
+        std::string result="[";bool first=true;
+        for (const auto &command:traced.asset->paths.front().commands) {
+            if (!first) result+=',';first=false;
+            std::visit([&](const auto &item) {
+                using T=std::decay_t<decltype(item)>;
+                if constexpr (std::is_same_v<T,MoveTo> || std::is_same_v<T,LineTo>) {
+                    result+=std::is_same_v<T,MoveTo> ? "[\"M\"," : "[\"L\",";
+                    result+=std::to_string(std::int64_t(item.point.x))+","+std::to_string(std::int64_t(item.point.y))+"]";
+                } else if constexpr (std::is_same_v<T,ClosePath>) result+="[\"Z\"]";
+                else throw std::runtime_error("unexpected traced path command");
+            },command);
+        }
+        result+=']';jsonOutput(result,output,capacity,required);
+    });
+}
+int iisc_canvas_plan_empty_layers(IiscCanvasControl *c,size_t layers,size_t groups,uint64_t pixels,uint64_t relations,
+                                 uint8_t *output,size_t capacity,size_t *required)
+{
+    return invoke(c,[&](auto &v) {
+        const auto plan=EmptyLayerCleanup{}.execute(v.document,{layers,groups,pixels,relations});
+        if (!plan.ok()) throw std::invalid_argument(plan.error);
+        std::string result="{\"source_revision\":"+std::to_string(plan.plan.sourceRevision)+
+            ",\"inspected_pixels\":"+std::to_string(plan.plan.inspectedPixels)+",\"layers\":[";
+        bool first=true;
+        for (const auto &id:plan.plan.layers) {if (!first) result+=',';first=false;jsonString(result,id);}
+        result+="],\"groups\":[";first=true;
+        for (const auto &id:plan.plan.groups) {if (!first) result+=',';first=false;jsonString(result,id);}
+        result+="]}";jsonOutput(result,output,capacity,required);
+    });
+}
+int iisc_canvas_bake_appearance(IiscCanvasControl *c,int kind,size_t layers,uint64_t frames,uint64_t pixels,
+                                uint64_t inputBytes,uint64_t work,const char *prefix)
+{
+    return invoke(c,[&](auto &v) {
+        if (kind!=0 && kind!=1) throw std::invalid_argument("invalid appearance bake kind");
+        accepted(v.history.bakeLayerAppearance(kind==0 ? AppearanceBakeKind::Masks : AppearanceBakeKind::Effects,
+            {layers,frames,pixels,inputBytes,work},requiredString(prefix)));
+    });
+}
+int iisc_canvas_dynamic_video_footage(IiscCanvasControl *c,const char *id,uint8_t *output,size_t capacity,size_t *required)
+{
+    return invoke(c,[&](auto &v) {
+        const auto *layer=findDynamicBitmapLayer(v.document,requiredString(id));
+        if (!layer) throw std::invalid_argument("dynamic video layer not found");
+        if (!layer->sourceFootage) {jsonOutput("null",output,capacity,required);return;}
+        const auto &source=*layer->sourceFootage;
+        std::string result="{\"frame_rate\":["+std::to_string(source.frameRate.numerator)+","+
+            std::to_string(source.frameRate.denominator)+"],\"frames\":[";
+        bool first=true;
+        for (const auto &frame:source.frames) {if (!first) result+=',';first=false;jsonString(result,frame);}
+        result+="]}";jsonOutput(result,output,capacity,required);
+    });
+}
+int iisc_canvas_scene3d(IiscCanvasControl *c,const char *id,int *present,int32_t *width,int32_t *height,uint64_t *revision,
+                        uint8_t *archive,size_t archiveCapacity,size_t *archiveSize,
+                        uint32_t *pixels,size_t pixelCapacity,size_t *pixelCount)
+{
+    return invoke(c,[&](auto &v) {
+        const auto *asset=findRasterAsset(v.document,requiredString(id));
+        if (!asset || !present || !width || !height || !revision || !archiveSize || !pixelCount ||
+            (!archive && archiveCapacity) || (!pixels && pixelCapacity))
+            throw std::invalid_argument("invalid 3D raster query");
+        const auto size=asset->scene3D ? asset->scene3D->size() : 0;
+        const auto count=asset->pixels.pixels.size();
+        if ((archive && archiveCapacity<size) || (pixels && pixelCapacity<count))
+            throw std::invalid_argument("3D raster output is too small");
+        if (archive && size) std::copy(asset->scene3D->begin(),asset->scene3D->end(),archive);
+        if (pixels && count) std::copy(asset->pixels.pixels.begin(),asset->pixels.pixels.end(),pixels);
+        *present=asset->scene3D ? 1 : 0; *width=asset->pixels.width; *height=asset->pixels.height;
+        *revision=v.document.authorship.revision(); *archiveSize=size; *pixelCount=count;
+    });
+}
+int iisc_canvas_set_scene3d(IiscCanvasControl *c,const char *id,const uint8_t *archive,size_t archiveSize,
+                            const uint32_t *pixels,size_t count,int32_t width,int32_t height,uint64_t revision)
+{
+    return invoke(c,[&](auto &v) {
+        if ((!archive && archiveSize) || (archive && !archiveSize) ||
+            archiveSize>SerializationLimits{}.maximumScene3DBytes)
+            throw std::invalid_argument("invalid 3D archive");
+        auto image=borrowedRaster(pixels,count,width,height,v.history.limits().maximumBitmapInputBytes/sizeof(uint32_t));
+        std::shared_ptr<const std::vector<std::uint8_t>> source;
+        if (archive) source=std::make_shared<const std::vector<std::uint8_t>>(archive,archive+archiveSize);
+        accepted(v.history.replaceScene3DRaster({requiredString(id),std::move(image),std::move(source)},revision));
+    });
+}
+int iisc_canvas_render_mask_coverage(IiscCanvasControl *c,const char *id,uint32_t frame,size_t maxPixels,
+                                     uint64_t maxWork,double *output,size_t capacity,int32_t *width,int32_t *height)
+{
+    return invoke(c,[&](auto &v) {
+        if (!width || !height) throw std::invalid_argument("invalid mask coverage output");
+        auto rendered=renderRasterMaskCoverage(v.document,requiredString(id),frame,maxPixels,maxWork);
+        if (!rendered.ok()) throw std::runtime_error(rendered.message);
+        if (output && capacity<rendered.coverage.size()) throw std::invalid_argument("mask coverage output is too small");
+        if (output) std::copy(rendered.coverage.begin(),rendered.coverage.end(),output);
+        *width=rendered.extent.width;*height=rendered.extent.height;
+    });
+}
+int iisc_canvas_render_mask_coverage_region(IiscCanvasControl *c,const char *id,uint32_t frame,
+    int32_t x,int32_t y,int32_t width,int32_t height,size_t maxPixels,uint64_t maxWork,double *output,size_t capacity)
+{
+    return invoke(c,[&](auto &v) {
+        if (!output || width<=0 || height<=0 || std::uint64_t(width)*std::uint64_t(height)>capacity)
+            throw std::invalid_argument("missing or insufficient mask coverage output");
+        auto rendered=renderRasterMaskCoverageRegion(v.document,requiredString(id),frame,
+            {{x,y},{width,height}},maxPixels,maxWork);
+        if (!rendered.ok()) throw std::runtime_error(rendered.message);
+        if (capacity<rendered.coverage.size()) throw std::invalid_argument("mask coverage output is too small");
+        std::copy(rendered.coverage.begin(),rendered.coverage.end(),output);
+    });
+}
 int iisc_canvas_display(IiscCanvasControl *c,uint32_t frame,int sampling,uint32_t *output,size_t capacity,
     int32_t *width,int32_t *height)
 {
@@ -745,6 +1351,28 @@ int iisc_canvas_merge(IiscCanvasControl *c,const char *const *ids,size_t count,c
         accepted(v.history.applyLayerTransaction(std::move(plan.plan),"Merge layers"));
     });
 }
+int iisc_canvas_merge_visible(IiscCanvasControl *c,int32_t x,int32_t y,int32_t width,int32_t height,
+                              size_t maximumPixels,const char *layer,const char *prefix)
+{
+    return invoke(c,[&](auto &v) {
+        auto plan=prepareVisibleLayerMerge(v.document,{{x,y},{width,height}},maximumPixels,
+                                           requiredString(layer),requiredString(prefix));
+        if (!plan.ok()) throw std::invalid_argument(plan.error);
+        accepted(v.history.applyLayerTransaction(std::move(plan.plan),"Merge visible"));
+    });
+}
+int iisc_canvas_merge_region(IiscCanvasControl *c,const char *const *ids,size_t count,
+                             int32_t x,int32_t y,int32_t width,int32_t height,size_t maximumPixels,
+                             const char *layer,const char *prefix)
+{
+    return invoke(c,[&](auto &v) {
+        const auto selected=layerIds(ids,count);
+        auto plan=prepareVerifiedLayerMergeRegion(v.document,selected,{{x,y},{width,height}},maximumPixels,
+                                                 requiredString(layer),requiredString(prefix));
+        if (!plan.ok()) throw std::invalid_argument(plan.error);
+        accepted(v.history.applyLayerTransaction(std::move(plan.plan),"Merge layers"));
+    });
+}
 int iisc_canvas_selection_set(IiscCanvasControl *c,const char *id,const char *name,
     int32_t x,int32_t y,int32_t width,int32_t height,const uint8_t *data,size_t size)
 {
@@ -800,6 +1428,7 @@ int iisc_canvas_group_delete(IiscCanvasControl *c,const char *id)
 {
     return invoke(c,[&](auto &v) { auto next=v.document.relations; requiredString(id);
         if (!next.groups.erase(id)) throw std::invalid_argument("group is missing or still has children");
+        next.links.removeNodePreservingLinks(id);
         next.locks.setGroup(id,LayerLock::None);
         accepted(v.history.setSelectionLayerRelations(std::move(next))); });
 }
@@ -857,6 +1486,52 @@ int iisc_canvas_group_mask_info(IiscCanvasControl *c,const char *id,int32_t *x,i
         *x=domain.origin.x; *y=domain.origin.y; *width=domain.extent.width; *height=domain.extent.height;
         *enabled=group->mask->enabled; *inverted=group->mask->inverted; *density=group->mask->density; });
 }
+int iisc_canvas_group_mask_set_transform(IiscCanvasControl *c,const char *id,const double *values)
+{
+    return invoke(c,[&](auto &v) {
+        const auto *group=v.document.relations.groups.find(requiredString(id));
+        if (!group || !group->mask || !values) throw std::invalid_argument("group mask or transform was not found");
+        auto mask=*group->mask;
+        mask.transform={values[0],values[1],values[2],values[3],values[4],values[5]};
+        auto next=v.document.relations;
+        if (!next.groups.setMask(id,std::move(mask))) throw std::invalid_argument("invalid group mask transform");
+        accepted(v.history.setSelectionLayerRelations(std::move(next)));
+    });
+}
+int iisc_canvas_group_mask_get_transform(IiscCanvasControl *c,const char *id,double *values)
+{
+    return invoke(c,[&](auto &v) {
+        const auto *group=v.document.relations.groups.find(requiredString(id));
+        if (!group || !group->mask || !values) throw std::invalid_argument("group mask or output was not found");
+        const auto &t=group->mask->transform;
+        values[0]=t.m11;values[1]=t.m12;values[2]=t.m21;values[3]=t.m22;
+        values[4]=t.translationX;values[5]=t.translationY;
+    });
+}
+int iisc_canvas_group_vector_mask(IiscCanvasControl *c,const char *id,const IiscMaskSpec *spec)
+{
+    return invoke(c,[&](auto &v) {
+        requiredString(id);
+        if (!v.document.relations.groups.find(id)) throw std::invalid_argument("group was not found");
+        const auto locks=v.document.relations.locks.effectiveGroup(v.document,id);
+        if (hasLayerLock(locks,LayerLock::Structure) || hasLayerLock(locks,LayerLock::Pixels) ||
+            hasLayerLock(locks,LayerLock::Transparency)) throw std::invalid_argument("group mask is locked");
+        std::optional<LayerMask> mask;
+        if (spec) {
+            if (spec->channel<0 || spec->channel>static_cast<int>(MaskChannel::Alpha) || boolean(spec->linked))
+                throw std::invalid_argument("group vector masks use document coordinates");
+            mask.emplace();mask->assetId=requiredString(spec->asset);
+            mask->enabled=boolean(spec->enabled);mask->inverted=boolean(spec->inverted);
+            mask->linkedToLayer=false;mask->channel=static_cast<MaskChannel>(spec->channel);
+            mask->density=spec->density;mask->featherRadius=spec->feather;mask->outsideCoverage=spec->outside;
+            mask->transform={spec->m11,spec->m12,spec->m21,spec->m22,spec->x,spec->y};
+        }
+        auto next=v.document.relations;
+        if (!next.groups.setVectorMask(id,std::move(mask)))
+            throw std::invalid_argument("invalid group or vector mask settings");
+        accepted(v.history.setSelectionLayerRelations(std::move(next)));
+    });
+}
 int iisc_canvas_link(IiscCanvasControl *c,const char *first,const char *second,int connect)
 {
     return invoke(c,[&](auto &v) { auto next=v.document.relations; requiredString(first); requiredString(second);
@@ -871,6 +1546,62 @@ int iisc_canvas_lock(IiscCanvasControl *c,const char *id,int group,uint8_t flags
                                                next.locks.setLayer(id,static_cast<LayerLock>(flags))))
             throw std::invalid_argument("invalid lock");
         accepted(v.history.setSelectionLayerRelations(std::move(next))); });
+}
+// Publish only a validated detached relationship copy. invoke serializes the
+// borrowed handle and reports failures without exposing a partial transaction.
+int iisc_canvas_layer_slice(IiscCanvasControl *c,int action,const char *id,const char *layer)
+{
+    return invoke(c,[&](auto &v) {
+        auto next=v.document.relations;
+        if (action==0) {
+            next.slices.push_back({requiredString(id),requiredString(layer)});
+        } else if (action==1) {
+            const auto key=requiredString(id);
+            if (!std::erase_if(next.slices,[&](const auto &slice) { return slice.id==key; }))
+                throw std::invalid_argument("layer slice was not found");
+        } else if (action==2) {
+            next.slices.clear();
+        } else throw std::invalid_argument("invalid layer slice action");
+        accepted(v.history.setSelectionLayerRelations(std::move(next),"Edit layer slices"));
+    });
+}
+int iisc_canvas_guide(IiscCanvasControl *c,int action,const char *id,int orientation,double position,const char *artboard)
+{
+    return invoke(c,[&](auto &v) {
+        auto next=v.document.relations;
+        if (action==0) {
+            if (orientation<0 || orientation>1 || !std::isfinite(position) ||
+                next.guides.size()>=SerializationLimits{}.maximumGuides)
+                throw std::invalid_argument("invalid guide orientation, coordinate or budget");
+            next.guides.push_back({requiredString(id),static_cast<GuideOrientation>(orientation),position,artboard ? artboard : ""});
+        } else if (action==1) {
+            const auto key=requiredString(id);
+            const auto found=std::ranges::find(next.guides,key,&DocumentGuide::id);
+            if (found==next.guides.end() || !std::isfinite(position)) throw std::invalid_argument("invalid guide or coordinate");
+            found->position=position;
+        } else if (action==2) {
+            const auto key=requiredString(id);
+            if (!std::erase_if(next.guides,[&](const auto &guide){return guide.id==key;}))
+                throw std::invalid_argument("guide was not found");
+        } else if (action==3) next.guides.clear();
+        else throw std::invalid_argument("invalid guide action");
+        accepted(v.history.setSelectionLayerRelations(std::move(next),"Edit guides"));
+    });
+}
+int iisc_canvas_guides(IiscCanvasControl *c,uint8_t *output,size_t capacity,size_t *required)
+{
+    return invoke(c,[&](auto &v) {
+        std::string out="[";bool first=true;
+        for (const auto &guide:v.document.relations.guides) {
+            if (!first) out+=',';first=false;out+="{\"id\":";jsonString(out,guide.id);
+            out+=",\"orientation\":";jsonString(out,guide.orientation==GuideOrientation::Vertical ? "vertical" : "horizontal");
+            std::ostringstream number;number.imbue(std::locale::classic());
+            number<<std::setprecision(std::numeric_limits<double>::max_digits10)<<guide.position;
+            if (!number) throw std::runtime_error("cannot encode guide coordinate");
+            out+=",\"position\":"+number.str()+",\"artboard\":";jsonString(out,guide.artboardId);out+='}';
+        }
+        out+=']';jsonOutput(out,output,capacity,required);
+    });
 }
 int iisc_canvas_relations(IiscCanvasControl *c,uint8_t *output,size_t capacity,size_t *required)
 {
@@ -890,7 +1621,11 @@ int iisc_canvas_relations(IiscCanvasControl *c,uint8_t *output,size_t capacity,s
             out+=",\"parent\":"; jsonString(out,group.parentId); out+=",\"mode\":";
             jsonString(out,group.mode==LayerGroupMode::PassThrough ? "pass_through" : "isolated");
             out+=",\"empty_above_layer\":"; jsonString(out,group.emptyAboveLayerId);
-            out+=group.visible ? ",\"visible\":true}" : ",\"visible\":false}";
+            out+=",\"empty_above_node\":"; jsonString(out,group.emptyAboveLayerId);
+            out+=group.visible ? ",\"visible\":true" : ",\"visible\":false";
+            out+=group.vectorMask ? ",\"has_vector_mask\":true,\"vector_mask_asset\":" : ",\"has_vector_mask\":false,\"vector_mask_asset\":";
+            if (group.vectorMask) jsonString(out,group.vectorMask->assetId); else out+="null";
+            out+='}';
         }
         out+="],\"memberships\":["; first=true;
         for (const auto &item:state.groups.memberships()) {
@@ -905,6 +1640,11 @@ int iisc_canvas_relations(IiscCanvasControl *c,uint8_t *output,size_t capacity,s
             for (const auto &entry:*entries) {
                 comma(); out+='['; jsonString(out,entry.id); out+=','; out+=std::to_string(static_cast<unsigned>(entry.flags)); out+=']';
             }
+        }
+        out+="],\"slices\":["; first=true;
+        for (const auto &slice:state.slices) {
+            comma(); out+="{\"id\":"; jsonString(out,slice.id);
+            out+=",\"layer\":"; jsonString(out,slice.layerId); out+='}';
         }
         out+="]}"; jsonOutput(out,output,capacity,required);
     });

@@ -58,7 +58,7 @@ after unlocking; rejected and unchanged edits do not enqueue an update.
 
 `DocumentEditor` 와 `CanvasItem` 은 파일 바인딩된 경우 그들의 변형 가능한 `document()` 오버로드로부터 의도적으로 null 을 반환합니다. 뷰를 위해 const 오버로드를 사용하거나, `file.edit` 또는 파일 바인딩 편집기를 사용하여 변형하십시오. 독립적인 집계 API 는 여전히 메모리에서 작동합니다. 새로운 파일 바인딩 오버로드, `CanvasItem::createFile`, `openFile`, `filePath`, 수명 주기 규칙, 스트로크/실패 취소 동작, 및 레거시 임포트는 [PERSISTENCE .md](PERSISTENCE.md)에 지정되어 있습니다.
 
-`DocumentFile::upgradeFormat()`은 열린 작업 파일의 모델만 현재 IISC 1.31로
+`DocumentFile::upgradeFormat()`은 열린 작업 파일의 모델만 현재 IISC 1.49로
 갱신하는 동기 작업이다. 콘텐츠와 저작자 기록을 유지하며, 성공한 변경은 저장
 리비전만 한 번 진행시킨다. 현재 형식은 `changed=false`인 무작업이며, 기존 편집의
 충돌·파일 교체·리소스 제한·롤백 규칙을 적용한다. 파일이 열리지 않았으면 `NotOpen`이다.
@@ -561,7 +561,7 @@ auto kind = layerKind(*findLayer(document, "drawing")); // DynamicVector
 ## 자세한 ControlNet 매개변수(0.24.0)
 
 모든 12 조건부 타입은 `getControlNetParameters` 와 `DocumentEditor::controlNetParameters` 를 통해 타입화된 레이어/객체 스냅샷을 노출합니다. `setControlNetParameters` 는 하나의 레이어와 모든 고유한 소스 상태를 원자적으로 적용하며, `patchControlNetSettings` 는 다른 것들을 대체하지 않고 선택된 공통 필드를 편집합니다. 상세 필드, 출력 옵션, 소유권 및 롤백 규칙은 문서화되어 있습니다.
-[CONTROLNET_PARAMETERS.md](CONTROLNET_PARAMETERS.md). 네이티브 모델 1.20은 명시적 타입과 레이어 외형을 추가했으며 현재 모델은 1.31이다.
+[CONTROLNET_PARAMETERS.md](CONTROLNET_PARAMETERS.md). 네이티브 모델 1.20은 명시적 타입과 레이어 외형을 추가했으며 현재 모델은 1.49이다.
 
 ## Dynamic frame content (0.27.1)
 
@@ -588,7 +588,7 @@ See [ARTBOARDS.md](ARTBOARDS.md) for the complete public contract. Native model 
 
 ## Persistent layer appearance (0.30.0)
 
-`LayerProperties::appearance` is `LayerAppearance`; `DocumentEditor::setLayerAppearance` replaces and validates it atomically, including synchronous file-bound persistence. It contains Fill, clipping/group-blend settings, pixel/vector/filter mask references, ordered `LayerFilter` values and optional split `BlendIf` ranges. Extended `RasterBlendMode` covers 27 pixel-layer modes. `FrameLayerTileRenderResult` carries Fill, clipping and Blend If metadata for `composeFrameLayers`. See [LAYER_COMPOSITING.md](LAYER_COMPOSITING.md). Native format 1.20 introduced this appearance model; the current format is 1.29 and retains the 1.19 four-type extension.
+`LayerProperties::appearance` is `LayerAppearance`; `DocumentEditor::setLayerAppearance` replaces and validates it atomically, including synchronous file-bound persistence. It contains Fill, clipping/group-blend settings, pixel/vector/filter mask references, ordered `LayerFilter` values and optional split `BlendIf` ranges. Extended `RasterBlendMode` covers 27 pixel-layer modes. `FrameLayerTileRenderResult` carries Fill, clipping and Blend If metadata for `composeFrameLayers`. See [LAYER_COMPOSITING.md](LAYER_COMPOSITING.md). Native format 1.20 introduced this appearance model; the current format is 1.49 and retains the 1.19 four-type extension.
 
 `CanvasResizePlan`, `CanvasCropTransaction`, `DocumentResamplingPlan`, and
 `ImageRotationPlan` return detached plans. `DocumentHistory::applyCanvasGeometry`
@@ -661,3 +661,25 @@ See [ARTBOARDS.md](ARTBOARDS.md) for validation, ownership and source-work limit
 Python 대응 명령의 계약은 [레이어 편집 연산](LAYER_EDIT_OPERATIONS.md)을 따른다.
 `prepareVerifiedLayerMerge`는 변경 전후 모든 프레임의 실제 합성을 비교하고
 반환된 계획은 `DocumentHistory::applyLayerTransaction`으로 게시한다.
+
+그룹 벡터 마스크는 `LayerGroupTree::setVectorMask`와 Python `CanvasDocument.set_group_vector_mask`로 지정한다. 문서 소유 벡터 자산과 문서 좌표 변환을 사용하며, 분리 렌더 배치의 `groupVectorMaskAssets`가 합성에 필요한 자산을 소유한다. 상세 계약은 [그룹 마스크](LayerGroupMasks.md)와 [형식 1.47](FORMAT.md)을 따른다.
+
+## 문서 메모 (0.51)
+
+`Document::notes`의 `DocumentNote`는 레이어 순서와 무관한 비인쇄 문서 소유 데이터이다. 각 메모는 유일하고 비어 있지 않은 ID, UTF-8 본문·작성자, 유한한 문서 좌표와 선택적인 불투명 ARGB 아이콘 색을 가진다. `DocumentEditor::setDocumentNotes`는 전체 목록을 검증해 원자적으로 교체하며 `DocumentHistory::setDocumentNotes`는 한 Undo·Redo 항목으로 게시한다. 파일 바인딩 편집의 영속화와 메모리 상태는 함께 갱신한다. 캔버스 재구성과 지원되는 아핀 기하 연산은 메모 좌표도 이동한다. 호출자가 문서 수명과 동시 접근을 관리한다.
+
+Python `CanvasDocument.document_notes()`와 `set_document_notes(notes)`도 분리된 값의 조회와 검증된 전체 교체를 제공한다. 저장과 한도는 [IISC 1.48](FORMAT.md)을 따른다. 현재 PSD 내보내기는 메모를 보존할 수 없으므로 메모가 있는 문서를 거부한다.
+
+## 문서 Count 그룹
+
+`Document::countGroups`는 순서가 있는 비인쇄 마커 그룹을 문서 값으로 소유한다. 그룹은 유일한 ID·이름, 불투명 ARGB 색, 1~10의 마커 크기, 8~72의 번호 글자 크기와 표시 여부를 가진다. 각 마커의 ID는 문서 전체에서 유일하며 좌표는 유한한 문서 좌표이다. 문자열은 NUL 없는 UTF-8이다. 인쇄·이미지 합성에는 포함되지 않는다.
+
+`DocumentEditor::setDocumentCountGroups`와 `DocumentHistory::setDocumentCountGroups`는 전체 그룹을 검증해 교체하며 후자는 한 Undo·Redo 항목이다. 파일 바인딩 작업의 실패나 일치하지 않는 상태는 원본을 보존한다. 지원되는 캔버스 재구성·아핀 변환은 모든 마커 좌표도 변환한다. 소유자가 문서의 수명과 동시 접근을 통제한다. Python `count_groups()`와 `set_count_groups(groups)`도 같은 독립 값과 이력 계약을 제공한다. [IISC 1.49](FORMAT.md)는 그룹과 마커의 수·문자열 예산을 제한한다. Count를 보존할 수 없는 PSD 내보내기는 거부한다.
+
+## 텍스트 원본과 레이어 순서 반전
+
+`TextRasterSource`는 비어 있지 않은 UTF-8 텍스트·글꼴 이름, 유한한 양수 크기와 ARGB 색을 보유한다. `RasterAsset::textSource`가 있으면 래스터 픽셀은 그 원본에 연결된 미리보기이다. `DocumentEditor::insertTextRasterAsset`은 호출자가 렌더한 픽셀과 원본을 함께 검사하고 IISC 1.50으로 원자적으로 올린다. SDK는 글꼴을 열거나 미리보기를 다시 그리지 않으며, 두 값의 시각적 일치는 호출자의 책임이다. 텍스트 미리보기만 변경하는 일반 픽셀 편집은 거부한다. 이력은 원본과 픽셀을 함께 보존한다.
+
+Python `CanvasDocument.put_text_layer`는 원본·ARGB 픽셀·픽셀 예산을 명시적으로 받아 이력에 삽입하고 `text_source`는 원본을 조회한다. 텍스트가 남은 PSD 내보내기는 원본 정보 손실을 막기 위해 거부한다. 원본, 비트맵 및 문자열 예산과 버전 호환성은 [IISC 1.50](FORMAT.md)을 따른다.
+
+`LayerArrangement::Reverse`는 선택된 직접 형제들의 자리만 역순으로 바꾸며 미선택 위치와 그룹 내부 순서를 보존한다. 계획은 잠금·클리핑 및 빈 그룹의 위치를 검사하고, 호출자가 이력에 게시한다. Python의 레이어 배치에서도 `reverse`를 사용할 수 있다.

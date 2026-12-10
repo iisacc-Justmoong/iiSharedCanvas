@@ -381,6 +381,48 @@ TimelineFrameInterpolation interpolation(const TimelineClipProperties &clip, con
     return value;
 }
 
+// Child-frame selection is shared by media-source traversal and the explicit
+// nested-frame API. The input position and metadata are call-local; a child
+// with no media still has a valid output frame. At most two grid positions
+// are returned and each interpolated branch retains its own exact phase.
+struct NestedSample {
+    Position position;
+    Unsigned frame = 0;
+    std::optional<TimelineFrameInterpolation> interpolation;
+};
+std::vector<NestedSample> nestedSamples(const TimelineSequence &child,const TimelineClipProperties &clip,
+                                        const Position &mapped,TimelineTickRange sourceRange) {
+    const bool interpolated=clip.videoSampling==TimelineVideoSampling::Blend ||
+                            clip.videoSampling==TimelineVideoSampling::OpticalFlow;
+    auto samplingPosition=mapped;
+    if(interpolated && comparePosition(mapped,BigRational(sourceRange.start)+sourceRange.duration)!=0)
+        samplingPosition.leftLimit=false;
+    const auto sampling=interpolated ? TimelineVideoSampling::Previous : clip.videoSampling;
+    const auto selected=sampleSequence(child,samplingPosition,sampling,sourceRange);
+    if (!selected) return {};
+    const auto frameNumber=times(times(minus(selected->tick,integer(child.startTicks)),
+        fraction(child.timeBase.numerator,child.timeBase.denominator)),
+        fraction(child.editingFrameRate.numerator,child.editingFrameRate.denominator));
+    if(frameNumber.n<0 || frameNumber.d!=1)throw Failure("invalid nested frame grid");
+    const auto lower=Unsigned(frameNumber.n);
+    const BigRational lowerTime=big(selected->tick);
+    std::optional<Position> upper;
+    if(interpolated && comparePosition(mapped,lowerTime)>0 && lower<Unsigned(std::numeric_limits<Integer>::max())) {
+        auto candidate=Position{frameTime(child,lower+1),false};
+        if(inRange(candidate.tick,sourceRange,false) &&
+           inRange(candidate.tick,{child.startTicks,child.durationTicks},false))upper=candidate;
+    }
+    std::vector<NestedSample> result;
+    if (!upper) {
+        result.push_back({*selected,lower,{}});
+    } else {
+        const auto upperTime=big(upper->tick);
+        result.push_back({*selected,lower,interpolation(clip,mapped,lower,lower+1,lowerTime,upperTime,false)});
+        result.push_back({*upper,lower+1,interpolation(clip,mapped,lower,lower+1,lowerTime,upperTime,true)});
+    }
+    return result;
+}
+
 BigRational streamSampleTime(const TimelineVideoStream &stream, Unsigned index) {
     if(!stream.timing.samples.empty())return BigRational(stream.timing.samples.at(static_cast<size_t>(index)).presentationTicks);
     if(!stream.timing.nominal)throw Failure("actual source-frame timing is unavailable");
@@ -400,7 +442,7 @@ bool streamHasSample(const TimelineVideoStream &stream, Unsigned index, const Bi
 void walk(const TimelineProject &project, const TimelineSequence &sequence, Position position,
           std::vector<std::string> &path, std::vector<TimelineSourceFrameMatch> &matches,
           std::vector<TimelineFrameInterpolation> &interpolations,
-          std::size_t maximumMatches, std::size_t depth) {
+          std::size_t maximumMatches, std::size_t depth,std::string_view forcedRoot = {},bool includeHandles = true) {
     if (depth > 64) throw Failure("nested sequence depth exceeds the traversal budget");
     const bool solo = std::any_of(sequence.tracks.begin(), sequence.tracks.end(), [](const auto &item) {
         const auto *track = std::get_if<TimelineVideoTrack>(&item);
@@ -410,13 +452,32 @@ void walk(const TimelineProject &project, const TimelineSequence &sequence, Posi
         const auto *track = std::get_if<TimelineVideoTrack>(&item);
         if (!track || !track->properties.enabled || (solo && !track->properties.solo)) continue;
         for (const auto &clip : track->clips) {
-            if (!clip.properties.enabled || !inRange(position.tick, clip.properties.timelineRange, position.leftLimit)) continue;
+            const bool forced=depth==0 && !forcedRoot.empty() && clip.properties.id==forcedRoot;
+            if (depth==0 && !forcedRoot.empty() && !forced) continue;
+            if (!clip.properties.enabled || (!(forced && includeHandles) &&
+                !inRange(position.tick, clip.properties.timelineRange, position.leftLimit))) continue;
             if (std::holds_alternative<TimelineGeneratedReference>(clip.properties.source)) continue;
             const auto mapped = mappedPosition(project, sequence, clip.properties, position);
+            auto sourceRange=clip.properties.sourceRange;
+            if (forced && includeHandles) {
+                if (const auto *reference=std::get_if<TimelineMediaReference>(&clip.properties.source)) {
+                    const auto *source=findTimelineMediaSource(project,reference->mediaSourceId);
+                    if (!source) throw Failure("transition media source is missing");
+                    const auto stream=selectedStream(*source,reference->streamId).stream;
+                    if (stream->durationTicks<=0 || stream->startTicks>std::numeric_limits<Integer>::max()-stream->durationTicks)
+                        throw Failure("transition source extent is unavailable");
+                    sourceRange={stream->startTicks,stream->durationTicks};
+                } else if (const auto *reference=std::get_if<TimelineSequenceReference>(&clip.properties.source)) {
+                    const auto *child=findTimelineSequence(project,reference->sequenceId);
+                    if (!child || child->durationTicks<=0 || child->startTicks>std::numeric_limits<Integer>::max()-child->durationTicks)
+                        throw Failure("transition nested sequence extent is unavailable");
+                    sourceRange={child->startTicks,child->durationTicks};
+                }
+            }
             // A curved map may overshoot even when both keyframes are within
             // the trim. Such a position has no source sample unless looping
             // brought it back inside the source's half-open interval.
-            if(!inRangePosition(mapped,clip.properties.sourceRange))continue;
+            if(!inRangePosition(mapped,sourceRange))continue;
             const bool interpolated=clip.properties.videoSampling==TimelineVideoSampling::Blend ||
                                     clip.properties.videoSampling==TimelineVideoSampling::OpticalFlow;
             path.push_back(clip.properties.id);
@@ -425,17 +486,17 @@ void walk(const TimelineProject &project, const TimelineSequence &sequence, Posi
                 if (!source) throw Failure("clip media source is missing");
                 const auto selected = selectedStream(*source, media->streamId);
                 auto samplingPosition=mapped;
-                if(interpolated && comparePosition(mapped,BigRational(clip.properties.sourceRange.start)+clip.properties.sourceRange.duration)!=0)
+                if(interpolated && comparePosition(mapped,BigRational(sourceRange.start)+sourceRange.duration)!=0)
                     samplingPosition.leftLimit=false;
                 const auto sampling=interpolated ? TimelineVideoSampling::Previous : clip.properties.videoSampling;
                 if (const auto frame = sampleAt(*selected.stream, samplingPosition, sampling,
-                                                clip.properties.sourceRange)) {
+                                                sourceRange)) {
                     const BigRational lowerTime=streamSampleTime(*selected.stream,*frame);
                     std::optional<BigRational> upperTime;
                     if(interpolated && comparePosition(mapped,lowerTime)>0 && *frame<std::numeric_limits<Unsigned>::max() &&
                        (selected.stream->timing.samples.empty() || *frame+1<selected.stream->timing.samples.size())) {
                         const BigRational candidate=streamSampleTime(*selected.stream,*frame+1);
-                        if(streamHasSample(*selected.stream,*frame+1,candidate,clip.properties.sourceRange))upperTime=candidate;
+                        if(streamHasSample(*selected.stream,*frame+1,candidate,sourceRange))upperTime=candidate;
                     }
                     const auto append=[&](Unsigned index,bool upper){
                         if (matches.size() >= maximumMatches) throw Failure("source match budget exceeded");
@@ -452,30 +513,10 @@ void walk(const TimelineProject &project, const TimelineSequence &sequence, Posi
             } else if (const auto *nested = std::get_if<TimelineSequenceReference>(&clip.properties.source)) {
                 const auto *child = findTimelineSequence(project, nested->sequenceId);
                 if (!child) throw Failure("nested sequence is missing");
-                auto samplingPosition=mapped;
-                if(interpolated && comparePosition(mapped,BigRational(clip.properties.sourceRange.start)+clip.properties.sourceRange.duration)!=0)
-                    samplingPosition.leftLimit=false;
-                const auto sampling=interpolated ? TimelineVideoSampling::Previous : clip.properties.videoSampling;
-                if (const auto childFrame = sampleSequence(*child, samplingPosition, sampling, clip.properties.sourceRange)) {
-                    const auto frameNumber=times(times(minus(childFrame->tick,integer(child->startTicks)),
-                        fraction(child->timeBase.numerator,child->timeBase.denominator)),
-                        fraction(child->editingFrameRate.numerator,child->editingFrameRate.denominator));
-                    if(frameNumber.n<0 || frameNumber.d!=1)throw Failure("invalid nested frame grid");
-                    const auto lower=Unsigned(frameNumber.n);
-                    const BigRational lowerTime=big(childFrame->tick);
-                    std::optional<Position> upperFrame;
-                    if(interpolated && comparePosition(mapped,lowerTime)>0 && lower<Unsigned(std::numeric_limits<Integer>::max())) {
-                        auto candidate=Position{frameTime(*child,lower+1),false};
-                        if(inRange(candidate.tick,clip.properties.sourceRange,false) &&
-                           inRange(candidate.tick,{child->startTicks,child->durationTicks},false))upperFrame=candidate;
-                    }
-                    if(upperFrame)interpolations.push_back(interpolation(clip.properties,mapped,lower,lower+1,lowerTime,big(upperFrame->tick),false));
-                    walk(project,*child,*childFrame,path,matches,interpolations,maximumMatches,depth+1);
-                    if(upperFrame){
-                        interpolations.back().upper=true;
-                        walk(project,*child,*upperFrame,path,matches,interpolations,maximumMatches,depth+1);
-                        interpolations.pop_back();
-                    }
+                for (const auto &sample:nestedSamples(*child,clip.properties,mapped,sourceRange)) {
+                    if (sample.interpolation) interpolations.push_back(*sample.interpolation);
+                    walk(project,*child,sample.position,path,matches,interpolations,maximumMatches,depth+1);
+                    if (sample.interpolation) interpolations.pop_back();
                 }
             }
             path.pop_back();
@@ -504,6 +545,138 @@ TimelineSourceFrameResult SourceFrameMatcher::operator()(const TimelineProject &
             return {{}, "sequence frame lies outside the sequence"};
         return {match(project, *sequence, position, maximumMatches), {}};
     } catch (const Failure &error) { return {{}, error.what()}; }
+}
+
+TimelineNestedSequenceFrameResult NestedSequenceFrameMatcher::operator()(const TimelineProject &project,
+    const std::string &sequenceId,const std::string &trackId,const std::string &clipId,
+    std::uint64_t sequenceFrameIndex,const std::string &transitionId,std::size_t maximumMatches) const {
+    if (!maximumMatches || !validateTimelineProject(project).ok()) return {{},"invalid input project or match budget"};
+    const auto *sequence=findTimelineSequence(project,sequenceId);
+    const auto *track=sequence ? findTimelineTrack(*sequence,trackId) : nullptr;
+    const auto *video=track ? std::get_if<TimelineVideoTrack>(track) : nullptr;
+    if (!sequence || !video || !video->properties.enabled || clipId.empty())
+        return {{},"unknown sequence, video track or nested clip"};
+    const bool solo=std::any_of(sequence->tracks.begin(),sequence->tracks.end(),[](const auto &item) {
+        const auto *candidate=std::get_if<TimelineVideoTrack>(&item);
+        return candidate && candidate->properties.enabled && candidate->properties.solo;
+    });
+    if (solo && !video->properties.solo) return {{},"the nested clip track is excluded by solo"};
+    const auto clip=std::find_if(video->clips.begin(),video->clips.end(),
+        [&](const auto &item){return item.properties.id==clipId;});
+    const auto *reference=clip!=video->clips.end() ? std::get_if<TimelineSequenceReference>(&clip->properties.source) : nullptr;
+    const auto *child=reference ? findTimelineSequence(project,reference->sequenceId) : nullptr;
+    if (!reference || reference->kind!=TimelineStreamKind::Video || !child || !clip->properties.enabled)
+        return {{},"the clip has no enabled nested video sequence"};
+    const TimelineTransition *transition=nullptr;
+    if (!transitionId.empty()) {
+        const auto found=std::find_if(video->transitions.begin(),video->transitions.end(),
+            [&](const auto &item){return item.id==transitionId;});
+        if (found==video->transitions.end() || !found->enabled ||
+            (found->fromClipId!=clipId && found->toClipId!=clipId))
+            return {{},"unknown transition or nested endpoint"};
+        transition=&*found;
+    }
+    try {
+        const auto position=frameTime(*sequence,sequenceFrameIndex);
+        if (!inRange(position,{sequence->startTicks,sequence->durationTicks},false))
+            return {{},"sequence frame lies outside the sequence"};
+        if (transition && !inRange(position,transition->timelineRange,false))
+            return {{},"sequence frame lies outside the transition"};
+        if (!transition && !inRange(position,clip->properties.timelineRange,false)) return {{},{}};
+        auto range=clip->properties.sourceRange;
+        if (transition) {
+            if (child->durationTicks<=0 || child->startTicks>std::numeric_limits<Integer>::max()-child->durationTicks)
+                return {{},"transition nested sequence extent is unavailable"};
+            range={child->startTicks,child->durationTicks};
+        }
+        const auto mapped=mappedPosition(project,*sequence,clip->properties,{position,false});
+        if (!inRangePosition(mapped,range)) {
+            if (transition) return {{},"no child frame exists for the transition endpoint"};
+            return {{},{}};
+        }
+        auto selected=nestedSamples(*child,clip->properties,mapped,range);
+        if (transition && selected.empty()) return {{},"no child frame exists for the transition endpoint"};
+        if (selected.size()>maximumMatches) return {{},"nested frame match budget exceeded"};
+        TimelineNestedSequenceFrameResult result;result.frames.reserve(selected.size());
+        for (auto &sample:selected)
+            result.frames.push_back({child->id,sample.frame,std::move(sample.interpolation)});
+        return result;
+    } catch (const std::exception &error) {return {{},error.what()};}
+}
+
+TimelineSourceFrameResult DirectSourceFrameMatcher::operator()(const TimelineProject &project,
+    const std::string &sequenceId,const std::string &trackId,const std::string &clipId,
+    std::uint64_t sequenceFrameIndex,const std::string &transitionId,std::size_t maximumMatches) const {
+    if (!maximumMatches || !validateTimelineProject(project).ok()) return {{},"invalid input project or match budget"};
+    const auto *sequence=findTimelineSequence(project,sequenceId);
+    const auto *track=sequence ? findTimelineTrack(*sequence,trackId) : nullptr;
+    const auto *video=track ? std::get_if<TimelineVideoTrack>(track) : nullptr;
+    if (!sequence || !video || !video->properties.enabled || clipId.empty())
+        return {{},"unknown sequence, video track or media clip"};
+    const bool solo=std::any_of(sequence->tracks.begin(),sequence->tracks.end(),[](const auto &item) {
+        const auto *candidate=std::get_if<TimelineVideoTrack>(&item);
+        return candidate && candidate->properties.enabled && candidate->properties.solo;
+    });
+    if (solo && !video->properties.solo) return {{},"the media clip track is excluded by solo"};
+    const auto clip=std::find_if(video->clips.begin(),video->clips.end(),
+        [&](const auto &item){return item.properties.id==clipId;});
+    if (clip==video->clips.end() || !clip->properties.enabled ||
+        !std::holds_alternative<TimelineMediaReference>(clip->properties.source))
+        return {{},"the clip has no enabled direct media source"};
+    const TimelineTransition *transition=nullptr;
+    if (!transitionId.empty()) {
+        const auto found=std::find_if(video->transitions.begin(),video->transitions.end(),
+            [&](const auto &item){return item.id==transitionId;});
+        if (found==video->transitions.end() || !found->enabled ||
+            (found->fromClipId!=clipId && found->toClipId!=clipId))
+            return {{},"unknown transition or media endpoint"};
+        transition=&*found;
+    }
+    try {
+        const auto position=frameTime(*sequence,sequenceFrameIndex);
+        if (!inRange(position,{sequence->startTicks,sequence->durationTicks},false))
+            return {{},"sequence frame lies outside the sequence"};
+        if (transition && !inRange(position,transition->timelineRange,false))
+            return {{},"sequence frame lies outside the transition"};
+        if (!transition && !inRange(position,clip->properties.timelineRange,false)) return {{},{}};
+        std::vector<TimelineSourceFrameMatch> matches;std::vector<std::string> path;
+        std::vector<TimelineFrameInterpolation> interpolations;
+        walk(project,*sequence,{position,false},path,matches,interpolations,maximumMatches,0,clipId,transition!=nullptr);
+        if (transition && matches.empty()) return {{},"no source frame exists for the transition endpoint"};
+        return {std::move(matches),{}};
+    } catch (const std::exception &error) {return {{},error.what()};}
+}
+
+TimelineSourceFrameResult TransitionFrameMatcher::operator()(const TimelineProject &project,const std::string &sequenceId,
+    const std::string &trackId,const std::string &transitionId,const std::string &clipId,
+    std::uint64_t sequenceFrameIndex,std::size_t maximumMatches) const {
+    if (!validateTimelineProject(project).ok()) return {{},"invalid input project"};
+    const auto *sequence=findTimelineSequence(project,sequenceId);
+    const auto *track=sequence ? findTimelineTrack(*sequence,trackId) : nullptr;
+    const auto *video=track ? std::get_if<TimelineVideoTrack>(track) : nullptr;
+    if (!sequence || !video || !video->properties.enabled || clipId.empty() || !maximumMatches)
+        return {{},"unknown sequence, video track or transition endpoint"};
+    const auto transition=std::find_if(video->transitions.begin(),video->transitions.end(),
+        [&](const auto &item){return item.id==transitionId;});
+    if (transition==video->transitions.end() || !transition->enabled ||
+        (transition->fromClipId!=clipId && transition->toClipId!=clipId))
+        return {{},"unknown transition or endpoint"};
+    const auto clip=std::find_if(video->clips.begin(),video->clips.end(),
+        [&](const auto &item){return item.properties.id==clipId;});
+    if (clip==video->clips.end() || !clip->properties.enabled ||
+        std::holds_alternative<TimelineGeneratedReference>(clip->properties.source))
+        return {{},"the transition endpoint has no renderable source"};
+    try {
+        const auto position=frameTime(*sequence,sequenceFrameIndex);
+        if (!inRange(position,{sequence->startTicks,sequence->durationTicks},false) ||
+            !inRange(position,transition->timelineRange,false))
+            return {{},"sequence frame lies outside the transition"};
+        std::vector<TimelineSourceFrameMatch> matches;std::vector<std::string> path;
+        std::vector<TimelineFrameInterpolation> interpolations;
+        walk(project,*sequence,{position,false},path,matches,interpolations,maximumMatches,0,clipId);
+        if (matches.empty()) return {{},"no source frame exists for the transition endpoint"};
+        return {std::move(matches),{}};
+    } catch (const std::exception &error) {return {{},error.what()};}
 }
 
 TimelineFrameOccurrencesResult ReverseFrameMatcher::operator()(const TimelineProject &project,

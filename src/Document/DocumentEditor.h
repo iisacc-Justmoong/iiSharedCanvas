@@ -77,6 +77,16 @@ public:
     [[nodiscard]] const DocumentEditResult &lastResult() const noexcept;
 
     DocumentEditResult setFileAuthor(const DocumentFileAuthor &author);
+    // Publish a caller-prepared color encoding and complete raster values as
+    // one transaction. The expected authorship revision prevents a detached
+    // conversion from overwriting a newer edit. Each supplied raster keeps its
+    // identity, dimensions and 3D ownership; native channels and their RGB
+    // previews are validated together. An encoding change must include every
+    // raster already carrying native channels. Pixel and transparency locks
+    // are enforced for every referring layer. Input storage is consumed only
+    // for this synchronous call; failure leaves the owner unchanged.
+    DocumentEditResult replaceColorRasters(std::optional<DocumentColorEncoding> encoding,
+        std::vector<RasterAsset> rasters, std::uint64_t expectedRevision);
     DocumentEditResult setCanvasExtent(CanvasExtent extent);
     // Reframe a finite canvas without deleting source pixels or vector data.
     DocumentEditResult reframeCanvas(CanvasRegion region);
@@ -104,6 +114,15 @@ public:
     DocumentEditResult clearStableDiffusionMetadata();
     DocumentEditResult setPublicationMetadata(PublicationMetadata metadata);
     DocumentEditResult clearPublicationMetadata();
+    // Replace the complete ordered set of document-owned notes atomically.
+    // The caller owns the detached values and serializes access. Validation,
+    // persistence or allocation failure leaves the document and revision intact;
+    // use DocumentHistory when the change must participate in undo/redo.
+    DocumentEditResult setDocumentNotes(std::vector<DocumentNote> notes);
+    // Replace the complete ordered count groups atomically. Values are owned
+    // by the caller until copied; invalid data or persistence failure changes
+    // neither the document nor its revision. The owner serializes access.
+    DocumentEditResult setDocumentCountGroups(std::vector<DocumentCountGroup> groups);
     // Atomically validates and installs a detached relationship snapshot.
     // Use DocumentHistory to include the change in document undo/redo.
     DocumentEditResult setSelectionLayerRelations(SelectionLayerRelations relations);
@@ -119,6 +138,11 @@ public:
     DocumentEditResult insertRasterAsset(std::string id,
                                          RasterLayer pixels,
                                          std::size_t index = AppendDocumentIndex);
+    // Insert an owned text source with its caller-rendered preview. The caller
+    // ensures both values describe the same appearance; no font or UI access
+    // occurs here. Validation and format upgrade commit together.
+    DocumentEditResult insertTextRasterAsset(std::string id,RasterLayer preview,TextRasterSource source,
+                                             std::size_t index = AppendDocumentIndex);
     DocumentEditResult insertVectorAsset(std::string id,
                                          CanvasExtent viewport,
                                          std::vector<VectorPath> paths,

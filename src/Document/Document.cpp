@@ -1,12 +1,36 @@
 #include "Document/Document.h"
+#include <iiSDKCore/Core/Text/Utf8.h>
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 #include <limits>
 #include <unordered_map>
 #include <type_traits>
 
 namespace iiSharedCanvas {
+
+bool validMeasurementScale(const DocumentMeasurementScale &scale) noexcept
+{
+    if (!std::isfinite(scale.pixelLength) || !std::isfinite(scale.logicalLength) ||
+        scale.pixelLength<=0 || scale.logicalLength<=0 || scale.logicalUnit.empty() ||
+        scale.logicalUnit.size()>256 || !ii::core::valid_utf8(scale.logicalUnit)) return false;
+    bool visible=false;
+    for (unsigned char c:scale.logicalUnit) {
+        if (c<32 || c==127) return false;
+        if (c!=' ') visible=true;
+    }
+    const double ratio=scale.logicalLength/scale.pixelLength;
+    return visible && std::isfinite(ratio) && ratio>0;
+}
+std::optional<double> calibratedMeasurement(const std::optional<DocumentMeasurementScale> &scale,
+                                             double pixelValue,bool area) noexcept
+{
+    if (!std::isfinite(pixelValue) || pixelValue<0 || (scale && !validMeasurementScale(*scale))) return {};
+    const auto ratio=scale ? scale->logicalLength/scale->pixelLength : 1.;
+    const auto result=area ? (pixelValue*ratio)*ratio : pixelValue*ratio;
+    return std::isfinite(result) ? std::optional<double>{result} : std::nullopt;
+}
 
 void recordDocumentChange(Document &document)
 {
@@ -275,7 +299,19 @@ Layer makeVectorLayer(LayerProperties properties, LayerSource source)
 void setLayerSource(Layer &layer, LayerSource source)
 {
     if (std::holds_alternative<StaticBitmapLayer>(layer) || std::holds_alternative<DynamicBitmapLayer>(layer)) {
+        // Changing keyframe placements must retain the independent original
+        // frame references. Conversion to a static layer intentionally drops
+        // that dynamic-video contract along with the keyframed source.
+        std::vector<DynamicVideoOriginal> originals;
+        std::optional<DynamicVideoFootage> footage;
+        if (std::holds_alternative<KeyframedSource>(source))
+            if (const auto *dynamic=std::get_if<DynamicBitmapLayer>(&layer)) {
+                originals=dynamic->originalFrames;footage=dynamic->sourceFootage;
+            }
         layer = makeBitmapLayer(layerProperties(layer), std::move(source));
+        if (auto *dynamic=std::get_if<DynamicBitmapLayer>(&layer)) {
+            dynamic->originalFrames=std::move(originals);dynamic->sourceFootage=std::move(footage);
+        }
     } else if (std::holds_alternative<StaticVectorLayer>(layer) || std::holds_alternative<DynamicVectorLayer>(layer)) {
         layer = makeVectorLayer(layerProperties(layer), std::move(source));
     } else {
@@ -519,6 +555,16 @@ const DynamicBitmapLayer *findDynamicBitmapLayer(const Document &document, const
     return layer ? std::get_if<DynamicBitmapLayer>(layer) : nullptr;
 }
 
+const std::string *dynamicVideoOriginalAt(const DynamicBitmapLayer &layer,FrameIndex frame) noexcept
+{
+    if (!layer.properties.frameRange || frame<layer.properties.frameRange->firstFrame ||
+        frame>layer.properties.frameRange->lastFrame || layer.originalFrames.empty()) return nullptr;
+    const auto offset=FrameIndex(frame-layer.properties.frameRange->firstFrame);
+    const auto next=std::upper_bound(layer.originalFrames.begin(),layer.originalFrames.end(),offset,
+        [](FrameIndex position,const DynamicVideoOriginal &entry){return position<entry.offset;});
+    return next==layer.originalFrames.begin() ? nullptr : &std::prev(next)->assetId;
+}
+
 DynamicVectorLayer *findDynamicVectorLayer(Document &document, const std::string &id) noexcept
 {
     Layer *layer = findLayer(document, id);
@@ -637,6 +683,11 @@ std::vector<AssetReference> assetReferences(const Document &document,
                                             const std::string &referencedAssetId)
 {
     std::vector<AssetReference> references;
+    if (document.workPathAssetId && *document.workPathAssetId==referencedAssetId)
+        references.push_back({document.layers.size(),std::nullopt,std::nullopt,AssetReferenceKind::WorkPath});
+    for (const auto &group:document.relations.groups.groups())
+        if (group.vectorMask && group.vectorMask->assetId==referencedAssetId)
+            references.push_back({document.layers.size(),std::nullopt,std::nullopt,AssetReferenceKind::GroupVectorMask});
     std::unordered_map<std::string, std::size_t> layerIndices;
     layerIndices.reserve(document.layers.size());
     for (std::size_t layerPosition = 0;
@@ -655,6 +706,19 @@ std::vector<AssetReference> assetReferences(const Document &document,
         for (std::size_t i = 0; i < a.maskStack.size(); ++i)
             if (a.maskStack[i].mask.assetId == referencedAssetId)
                 references.push_back({layerPosition, std::nullopt, std::nullopt, AssetReferenceKind::MaskStack, i});
+        if (const auto *video=std::get_if<VideoLayer>(&document.layers[layerPosition]))
+            for (const auto &frame:video->playback.editedFrames)
+                if (frame.assetId==referencedAssetId)
+                    references.push_back({layerPosition,std::nullopt,std::nullopt,AssetReferenceKind::VideoFrame});
+        if (const auto *dynamic=std::get_if<DynamicBitmapLayer>(&document.layers[layerPosition]))
+        {
+            for (const auto &frame:dynamic->originalFrames)
+                if (frame.assetId==referencedAssetId)
+                    references.push_back({layerPosition,std::nullopt,std::nullopt,AssetReferenceKind::DynamicVideoOriginal});
+            if (dynamic->sourceFootage) for (const auto &id:dynamic->sourceFootage->frames)
+                if (id==referencedAssetId)
+                    references.push_back({layerPosition,std::nullopt,std::nullopt,AssetReferenceKind::DynamicVideoFootage});
+        }
         if (const auto *staticSource = staticLayerSource(document.layers[layerPosition])) {
             if (staticSource->assetId == referencedAssetId) {
                 references.push_back({layerPosition, std::nullopt, std::nullopt});

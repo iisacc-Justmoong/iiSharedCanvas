@@ -62,6 +62,13 @@ if(BUILD_TESTING)
                     "$<TARGET_FILE:iiSharedCanvasNativeSequencePersistenceRichTest>")
         set_tests_properties(iiSharedCanvas.Native.SequenceOperationsPython PROPERTIES TIMEOUT 300
             ENVIRONMENT_MODIFICATION "DYLD_LIBRARY_PATH=unset:;DYLD_FALLBACK_LIBRARY_PATH=unset:;DYLD_FRAMEWORK_PATH=unset:;LD_LIBRARY_PATH=unset:")
+        add_test(NAME iiSharedCanvas.Native.NestedSequenceFramePython
+            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/NestedSequenceFramePythonTest.py"
+                    "$<TARGET_FILE:iiSharedCanvasPython>" "${CMAKE_CURRENT_SOURCE_DIR}"
+                    "$<TARGET_FILE:iiSharedCanvasNativeTimelineNestedFrameMatchingTest>" "${_iisc_test_work}/nested-frame-python"
+                    "$<TARGET_FILE:iiSharedCanvasNativeSequenceOperationsTest>")
+        set_tests_properties(iiSharedCanvas.Native.NestedSequenceFramePython PROPERTIES TIMEOUT 120
+            ENVIRONMENT_MODIFICATION "DYLD_LIBRARY_PATH=unset:;DYLD_FALLBACK_LIBRARY_PATH=unset:;DYLD_FRAMEWORK_PATH=unset:;LD_LIBRARY_PATH=unset:")
         add_test(NAME iiSharedCanvas.Native.ChannelExchangePython
             COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/ChannelExchangePythonTest.py"
                     "$<TARGET_FILE:iiSharedCanvasPython>" "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -77,6 +84,16 @@ if(BUILD_TESTING)
                     "$<TARGET_FILE:iiSharedCanvasPython>" "${CMAKE_CURRENT_SOURCE_DIR}")
         set_tests_properties(iiSharedCanvas.Native.LayerEditingPython PROPERTIES TIMEOUT 120
             ENVIRONMENT_MODIFICATION "DYLD_LIBRARY_PATH=unset:;DYLD_FALLBACK_LIBRARY_PATH=unset:;DYLD_FRAMEWORK_PATH=unset:;LD_LIBRARY_PATH=unset:")
+        add_test(NAME iiSharedCanvas.Native.LayerReversePython
+            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/LayerReversePythonTest.py"
+                    "$<TARGET_FILE:iiSharedCanvasPython>" "${CMAKE_CURRENT_SOURCE_DIR}")
+        set_tests_properties(iiSharedCanvas.Native.LayerReversePython PROPERTIES TIMEOUT 120
+            ENVIRONMENT_MODIFICATION "DYLD_LIBRARY_PATH=unset:;DYLD_FALLBACK_LIBRARY_PATH=unset:;DYLD_FRAMEWORK_PATH=unset:;LD_LIBRARY_PATH=unset:")
+        add_test(NAME iiSharedCanvas.Native.TextLayerPython
+            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/TextLayerPythonTest.py"
+                    "$<TARGET_FILE:iiSharedCanvasPython>" "${CMAKE_CURRENT_SOURCE_DIR}")
+        set_tests_properties(iiSharedCanvas.Native.TextLayerPython PROPERTIES TIMEOUT 120
+            ENVIRONMENT_MODIFICATION "DYLD_LIBRARY_PATH=unset:;DYLD_FALLBACK_LIBRARY_PATH=unset:;DYLD_FRAMEWORK_PATH=unset:;LD_LIBRARY_PATH=unset:")
         add_test(NAME iiSharedCanvas.Native.LayerContentOperationsPython
             COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/LayerContentOperationsPythonTest.py"
                     "$<TARGET_FILE:iiSharedCanvasPython>" "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -87,10 +104,40 @@ if(BUILD_TESTING)
                     "$<TARGET_FILE:iiSharedCanvasPython>" "${CMAKE_CURRENT_SOURCE_DIR}")
         set_tests_properties(iiSharedCanvas.Native.SelectionLayerRelationsPython PROPERTIES TIMEOUT 120
             ENVIRONMENT_MODIFICATION "DYLD_LIBRARY_PATH=unset:;DYLD_FALLBACK_LIBRARY_PATH=unset:;DYLD_FRAMEWORK_PATH=unset:;LD_LIBRARY_PATH=unset:")
+        add_test(NAME iiSharedCanvas.Native.LayerBasedSlicePython
+            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/LayerBasedSlicePythonTest.py"
+                    "$<TARGET_FILE:iiSharedCanvasPython>" "${CMAKE_CURRENT_SOURCE_DIR}")
+        set_tests_properties(iiSharedCanvas.Native.LayerBasedSlicePython PROPERTIES TIMEOUT 120
+            ENVIRONMENT_MODIFICATION "DYLD_LIBRARY_PATH=unset:;DYLD_FALLBACK_LIBRARY_PATH=unset:;DYLD_FRAMEWORK_PATH=unset:;LD_LIBRARY_PATH=unset:")
+        add_test(NAME iiSharedCanvas.Native.LayerSliceLayoutPython
+            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/LayerSliceLayoutPythonTest.py"
+                    "$<TARGET_FILE:iiSharedCanvasPython>" "${CMAKE_CURRENT_SOURCE_DIR}")
+        set_tests_properties(iiSharedCanvas.Native.LayerSliceLayoutPython PROPERTIES TIMEOUT 120
+            ENVIRONMENT_MODIFICATION "DYLD_LIBRARY_PATH=unset:;DYLD_FALLBACK_LIBRARY_PATH=unset:;DYLD_FRAMEWORK_PATH=unset:;LD_LIBRARY_PATH=unset:")
         add_test(NAME iiSharedCanvas.Native.LayerGroupMaskPython
             COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/LayerGroupMaskPythonTest.py"
                     "$<TARGET_FILE:iiSharedCanvasPython>" "${CMAKE_CURRENT_SOURCE_DIR}")
         set_tests_properties(iiSharedCanvas.Native.LayerGroupMaskPython PROPERTIES TIMEOUT 120
+            ENVIRONMENT_MODIFICATION "DYLD_LIBRARY_PATH=unset:;DYLD_FALLBACK_LIBRARY_PATH=unset:;DYLD_FRAMEWORK_PATH=unset:;LD_LIBRARY_PATH=unset:")
+        add_test(NAME iiSharedCanvas.Native.GroupVectorMaskPython
+            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/GroupVectorMaskPythonTest.py"
+                    "$<TARGET_FILE:iiSharedCanvasPython>" "${CMAKE_CURRENT_SOURCE_DIR}")
+        set_tests_properties(iiSharedCanvas.Native.GroupVectorMaskPython PROPERTIES TIMEOUT 120
+            ENVIRONMENT_MODIFICATION "DYLD_LIBRARY_PATH=unset:;DYLD_FALLBACK_LIBRARY_PATH=unset:;DYLD_FRAMEWORK_PATH=unset:;LD_LIBRARY_PATH=unset:")
+        add_test(NAME iiSharedCanvas.Native.NativeColorPython
+            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/NativeColorPythonTest.py"
+                    "$<TARGET_FILE:iiSharedCanvasPython>" "${CMAKE_CURRENT_SOURCE_DIR}")
+        set_tests_properties(iiSharedCanvas.Native.NativeColorPython PROPERTIES TIMEOUT 120
+            ENVIRONMENT_MODIFICATION "DYLD_LIBRARY_PATH=unset:;DYLD_FALLBACK_LIBRARY_PATH=unset:;DYLD_FRAMEWORK_PATH=unset:;LD_LIBRARY_PATH=unset:")
+        add_test(NAME iiSharedCanvas.Native.DocumentCountPython
+            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/DocumentCountPythonTest.py"
+                    "$<TARGET_FILE:iiSharedCanvasPython>" "${CMAKE_CURRENT_SOURCE_DIR}")
+        set_tests_properties(iiSharedCanvas.Native.DocumentCountPython PROPERTIES TIMEOUT 120
+            ENVIRONMENT_MODIFICATION "DYLD_LIBRARY_PATH=unset:;DYLD_FALLBACK_LIBRARY_PATH=unset:;DYLD_FRAMEWORK_PATH=unset:;LD_LIBRARY_PATH=unset:")
+        add_test(NAME iiSharedCanvas.Native.DocumentNotesPython
+            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/DocumentNotesPythonTest.py"
+                    "$<TARGET_FILE:iiSharedCanvasPython>" "${CMAKE_CURRENT_SOURCE_DIR}")
+        set_tests_properties(iiSharedCanvas.Native.DocumentNotesPython PROPERTIES TIMEOUT 120
             ENVIRONMENT_MODIFICATION "DYLD_LIBRARY_PATH=unset:;DYLD_FALLBACK_LIBRARY_PATH=unset:;DYLD_FRAMEWORK_PATH=unset:;LD_LIBRARY_PATH=unset:")
         add_test(NAME iiSharedCanvas.Native.DocumentAssetControlPython
             COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/DocumentAssetControlPythonTest.py"

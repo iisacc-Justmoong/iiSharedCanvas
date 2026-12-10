@@ -18,7 +18,16 @@ class AssetHistorySnapshot final {
         // Raw ARGB32 pixels or alternating run length and ARGB32 value.
         std::vector<std::uint32_t> words;
     };
-    struct Bitmap { std::string id; Pixels pixels; };
+    // The immutable scene archive is retained with its preview. Its full size
+    // is charged to history even when the document shares the same buffer.
+    struct Bitmap {
+        std::string id;
+        Pixels pixels;
+        std::shared_ptr<const std::vector<std::uint8_t>> scene3D;
+        std::shared_ptr<const NativeRasterColor> nativeColor;
+        std::shared_ptr<const NativeMaskCoverage> nativeMask;
+        std::shared_ptr<const TextRasterSource> textSource;
+    };
     struct Chunk { std::int32_t column=0,row=0; Pixels pixels; };
     struct Chunked { std::string id; std::vector<Chunk> chunks; };
     struct Video { std::string id; FrameRate frameRate; std::vector<Pixels> frames; };

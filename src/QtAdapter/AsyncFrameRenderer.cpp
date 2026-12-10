@@ -27,7 +27,7 @@ struct AsyncFrameRenderOutput {
 struct ParallelLayerState {
     std::shared_ptr<const Document> document;
     FrameIndex frame = 0;
-    std::vector<FrameRenderTileRequest> requests;
+    FrameLayerBatchRenderResult batch;
     std::vector<std::optional<FrameLayerTileRenderResult>> layers;
     std::atomic_size_t nextLayer{0};
     std::atomic_size_t remainingWorkers{0};
@@ -37,9 +37,7 @@ struct ParallelLayerState {
 void finishParallelLayers(const std::shared_ptr<ParallelLayerState> &state)
 {
     if (!state->promise->isCanceled()) {
-        FrameLayerBatchRenderResult batch;
-        batch.requests = state->requests;
-        batch.artboards = state->document->artboards;
+        FrameLayerBatchRenderResult batch=std::move(state->batch);
         batch.layers.reserve(state->layers.size());
         for (std::optional<FrameLayerTileRenderResult> &layer : state->layers) {
             if (!layer) {
@@ -72,7 +70,7 @@ void renderParallelLayers(const std::shared_ptr<ParallelLayerState> &state)
         }
         state->layers[layerIndex] =
             render_detail::renderPreflightedFrameLayerTiles(
-                *state->document, state->frame, layerIndex, state->requests);
+                *state->document, state->frame, layerIndex, state->batch.requests);
     }
 
     if (state->remainingWorkers.fetch_sub(1, std::memory_order_acq_rel) == 1) {
@@ -111,7 +109,7 @@ void preflightAndRender(
     auto state = std::make_shared<ParallelLayerState>();
     state->document = std::move(document);
     state->frame = frame;
-    state->requests = std::move(requests);
+    state->batch = std::move(preflight);
     state->layers.resize(state->document->layers.size());
     state->promise = promise;
 

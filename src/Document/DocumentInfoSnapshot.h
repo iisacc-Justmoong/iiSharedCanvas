@@ -15,6 +15,15 @@ struct DocumentAssetInfo {
 };
 // A detached summary in document layer order; it contains no borrowed views.
 struct DocumentLayerInfo { std::string id, name; bool visible; double opacity; };
+// Profile identities describe the explicit document policy; ICC bytes remain
+// owned by the document and are deliberately excluded from this summary.
+struct DocumentColorInfo {
+    DocumentColorModel model;
+    DocumentSampleDepth depth;
+    DocumentRenderingIntent intent;
+    bool blackPointCompensation;
+    std::string workingProfileId,previewProfileId;
+};
 // Values remain valid independently of later edits and owner destruction.
 struct DocumentInfoSnapshot {
     FormatVersion format;
@@ -22,6 +31,12 @@ struct DocumentInfoSnapshot {
     CanvasMode canvasMode;
     Timeline timeline;
     DocumentPixelAspectRatio pixelAspectRatio;
+    std::optional<double> pixelsPerInch;
+    std::optional<DocumentMeasurementScale> measurementScale;
+    std::optional<std::string> workPathAssetId;
+    CanvasOrigin workPathOrigin;
+    AffineTransform workPathTransform;
+    std::optional<DocumentColorInfo> color;
     std::uint64_t authorshipRevision = 0;
     std::string authorship;
     std::optional<StableDiffusionMetadata> stableDiffusionMetadata;

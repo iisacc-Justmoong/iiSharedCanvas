@@ -65,6 +65,9 @@ struct BitmapImportResult {
     std::string format;
     std::vector<MediaTextEntry> text;
     MediaIoResult result;
+    // Authored vertical pixel density, if explicitly present in the source.
+    // It is detached metadata; importing as a layer does not resize its host.
+    std::optional<double> pixelsPerInch;
     [[nodiscard]] bool ok() const noexcept { return result.ok(); }
 };
 

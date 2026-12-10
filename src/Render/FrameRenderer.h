@@ -46,11 +46,14 @@ IISHAREDCANVAS_EXPORT std::optional<CanvasExtent> displayPixelExtent(CanvasExten
 // A borrowed, synchronous view of final asset pixels. Each tile is a
 // BitmapPreviewTileSide square row-major tile aligned to that grid, in finite
 // asset or chunk-grid space.
-// Missing tiles sample the original asset. One asset may appear only once;
-// tiles must not repeat. Views must remain alive and unmodified for the call.
+// Missing tiles sample the original asset. An optional layer identity scopes
+// the preview when content is shared; video assets require that scope. An
+// asset/scope pair may appear once, and tiles must not repeat. Views remain
+// alive and unmodified until the synchronous render returns.
 struct FrameBitmapOverlay {
     std::string_view assetId;
     std::span<const BitmapPreviewTile> tiles;
+    std::string_view layerId;
 };
 
 struct FrameRenderTileRequest {
@@ -74,6 +77,29 @@ struct FrameTileRenderResult {
         return status == FrameRenderStatus::Success;
     }
 };
+
+// Detached mask coverage in the source raster's local pixel grid. The caller
+// controls the output and actual feather-work budgets and owns the result.
+// The selected raster mask is sampled even when it is temporarily disabled.
+struct FrameMaskCoverageResult {
+    CanvasExtent extent;
+    std::vector<double> coverage;
+    // Includes sample lookup, kernel construction and uncached tile work.
+    // This allows a caller to enforce one budget across several frames.
+    std::uint64_t workUnits = 0;
+    FrameRenderStatus status = FrameRenderStatus::Success;
+    std::string message;
+    [[nodiscard]] bool ok() const noexcept { return status==FrameRenderStatus::Success; }
+};
+IISHAREDCANVAS_EXPORT FrameMaskCoverageResult renderRasterMaskCoverage(const Document &document,
+    const std::string &layerId,FrameIndex frame,std::size_t maximumPixels,std::uint64_t maximumFeatherWork);
+// Evaluate the same raster mask at each pixel center of a caller-specified
+// document-coordinate region. This preserves unlinked masks and non-unit
+// layer transforms during native-color composition. No input is retained;
+// the detached output and feather computation obey the caller's budgets.
+IISHAREDCANVAS_EXPORT FrameMaskCoverageResult renderRasterMaskCoverageRegion(const Document &document,
+    const std::string &layerId,FrameIndex frame,CanvasRegion region,
+    std::size_t maximumPixels,std::uint64_t maximumFeatherWork);
 
 struct FrameLayerTileRenderResult {
     std::size_t layerIndex = 0;
@@ -108,6 +134,17 @@ struct FrameLayerBatchRenderResult {
     std::string message;
     std::vector<Artboard> artboards; // Detached composition metadata, in document order.
     LayerGroupTree groups; // Detached nested-group composition metadata.
+    // When group effects require a halo, requests and layer tiles include the
+    // padded samples. Composition returns these original requests instead.
+    // Empty means the layer and output requests are identical.
+    std::vector<FrameRenderTileRequest> outputRequests;
+    // When true, artboard-owned layer tiles are unclipped and the compositor
+    // clips the complete board once after its background, groups and styles.
+    // Single-layer render results remain individually clipped.
+    bool deferArtboardClipping = false;
+    // Detached vector assets referenced by the copied group tree. A batch may
+    // outlive its source document; composition must never borrow that document.
+    std::vector<VectorAsset> groupVectorMaskAssets;
 
     [[nodiscard]] bool ok() const noexcept
     {

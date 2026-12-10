@@ -229,10 +229,27 @@ struct AssetLayerChange {
 // Detached before/after layer structure: raster and other assets remain owned
 // by the document and are never copied into an order/translation history entry.
 struct LayerBatchChange { std::vector<Layer> before, after; };
+// Arrangement also owns presentation anchors when an empty group crosses a
+// sibling. The pair is replayed together so undo never exposes an invalid or
+// intermediate ordering to observers of the caller-owned document.
+struct LayerArrangementChange {
+    std::vector<Layer> before,after;
+    SelectionLayerRelations beforeRelations,afterRelations;
+};
 // Only changed assets are serialized into history. Other document assets are
 // retained in place, including shared inputs and potentially large media.
 // Both immutable snapshots own exact path and expression values for replay.
 struct VectorAssetChange { detail::AssetHistorySnapshot before,after; };
+// An opaque source and its raster preview are one reversible asset value.
+struct Scene3DRasterChange { detail::AssetHistorySnapshot before,after; };
+// Encoding and every affected asset are retained as one indivisible value.
+// Snapshots own immutable native channels and are replayed only against an
+// exact match, so undo cannot attach channels to a different preview.
+struct ColorRasterChange {
+    std::optional<DocumentColorEncoding> beforeEncoding,afterEncoding;
+    struct Pair { detail::AssetHistorySnapshot before,after; };
+    std::vector<Pair> rasters;
+};
 // Canvas geometry snapshots exclude assets and frame payloads. Immutable
 // selection masks may be shared until a translated replacement is prepared.
 struct CanvasGeometryChange {
@@ -241,6 +258,11 @@ struct CanvasGeometryChange {
     std::vector<Layer> beforeLayers,afterLayers;
     std::vector<Artboard> beforeArtboards,afterArtboards;
     SelectionLayerRelations beforeRelations,afterRelations;
+    std::vector<DocumentNote> beforeNotes,afterNotes;
+    std::vector<DocumentCountGroup> beforeCounts,afterCounts;
+    std::optional<std::string> workPathId;
+    CanvasOrigin workPathOrigin;
+    AffineTransform beforeWorkPathTransform,afterWorkPathTransform;
     struct AssetPair { detail::AssetHistorySnapshot before,after; };
     std::vector<AssetPair> assets;
 };
@@ -271,7 +293,24 @@ struct VideoFrameChange {
     std::optional<LayerFrameRange> beforeRange, afterRange;
     VideoPlayback beforePlayback, afterPlayback;
 };
+// Placements and original identities are retained as values; bitmap assets
+// remain in the document and must outlive this reversible history entry.
+struct DynamicVideoFrameChange {
+    std::string layerId;
+    Timeline timeline;
+    std::optional<LayerFrameRange> range;
+    std::vector<DynamicVideoOriginal> originals;
+    std::optional<DynamicVideoFootage> footage;
+    std::vector<KeyframePlacement> before,after;
+};
 struct PixelAspectChange { DocumentPixelAspectRatio before,after; };
+struct PhysicalResolutionChange { std::optional<double> before,after; };
+struct MeasurementScaleChange { std::optional<DocumentMeasurementScale> before,after; };
+struct DocumentNotesChange { std::vector<DocumentNote> before,after; };
+// Count snapshots own their markers and are replayed only against an exact prior value.
+struct DocumentCountsChange { std::vector<DocumentCountGroup> before,after; };
+struct WorkPathChange { std::optional<std::string> before,after; CanvasOrigin beforeOrigin,afterOrigin;
+    AffineTransform beforeTransform,afterTransform; };
 struct LinkedCanvasChange { LinkedCanvasAsset before, after; };
 struct ProceduralContentChange { Asset before, after; };
 struct RelationsChange { SelectionLayerRelations before, after; };
@@ -288,9 +327,12 @@ struct Entry {
                  std::unique_ptr<LayerStructureChange>,std::unique_ptr<AssetLayerChange>,
                  TimelineChange, std::unique_ptr<LinkedCanvasChange>, std::unique_ptr<RelationsChange>,
                  std::unique_ptr<ProceduralContentChange>, std::unique_ptr<LayerBatchChange>,
+                 std::unique_ptr<LayerArrangementChange>,
                  std::unique_ptr<LayerTransactionChange>, std::unique_ptr<VectorAssetChange>,
-                 std::unique_ptr<CanvasGeometryChange>,PixelAspectChange,
-                 std::unique_ptr<SequenceProjectChange>, std::unique_ptr<VideoFrameChange>> change;
+                 std::unique_ptr<CanvasGeometryChange>,std::unique_ptr<Scene3DRasterChange>,std::unique_ptr<ColorRasterChange>,PixelAspectChange,PhysicalResolutionChange,
+                 std::unique_ptr<SequenceProjectChange>, std::unique_ptr<VideoFrameChange>,MeasurementScaleChange,WorkPathChange,
+                 std::unique_ptr<DocumentNotesChange>, std::unique_ptr<DocumentCountsChange>,
+                 std::unique_ptr<DynamicVideoFrameChange>> change;
 };
 bool addSize(std::size_t &total, std::size_t value) noexcept {
     if (value > std::numeric_limits<std::size_t>::max() - total) return false;
@@ -298,6 +340,25 @@ bool addSize(std::size_t &total, std::size_t value) noexcept {
 }
 bool addElements(std::size_t &total,std::size_t count,std::size_t width) noexcept {
     return !width || (count<=std::numeric_limits<std::size_t>::max()/width && addSize(total,count*width));
+}
+// Charge both note snapshots to the caller's history budget, including their
+// owned strings. No borrowed document state survives the history operation.
+bool noteBytes(std::size_t &total,const std::vector<DocumentNote> &notes) noexcept {
+    if (!addElements(total,notes.size(),sizeof(DocumentNote))) return false;
+    for (const auto &note:notes)
+        if (!addSize(total,note.id.size()) || !addSize(total,note.text.size()) || !addSize(total,note.author.size()))
+            return false;
+    return true;
+}
+// Account for each detached group, marker and owned identifier in the history budget.
+bool countBytes(std::size_t &total,const std::vector<DocumentCountGroup> &groups) noexcept {
+    if (!addElements(total,groups.size(),sizeof(DocumentCountGroup))) return false;
+    for (const auto &group:groups) {
+        if (!addSize(total,group.id.size()) || !addSize(total,group.name.size()) ||
+            !addElements(total,group.markers.size(),sizeof(DocumentCountMarker))) return false;
+        for (const auto &marker:group.markers) if (!addSize(total,marker.id.size())) return false;
+    }
+    return true;
 }
 // Count retained identifiers, structures and mask payloads conservatively;
 // shared immutable masks may be charged twice rather than under-budgeted.
@@ -309,7 +370,8 @@ bool relationsSize(std::size_t &total,const SelectionLayerRelations &value) noex
         if (!addSize(total,sizeof(g)) || !addSize(total,g.id.size()) || !addSize(total,g.name.size()) ||
             !addSize(total,g.parentId.size()) || !addSize(total,g.emptyAboveLayerId.size()) ||
             !addSize(total,sizeof(std::pair<const std::string,std::size_t>)) ||
-            !addSize(total,g.id.size()) ||
+            !addSize(total,g.id.size()) || !addElements(total,g.appearance.styles.effects.size(),sizeof(LayerStyle)) ||
+            (g.vectorMask && !addSize(total,g.vectorMask->assetId.size())) ||
             (g.mask && g.mask->coverage && !addSize(total,g.mask->coverage->storage_bytes()))) return false;
     for (const auto &m:value.groups.memberships())
         if (!addSize(total,sizeof(m)) || !addSize(total,m.layerId.size()) || !addSize(total,m.groupId.size())) return false;
@@ -317,6 +379,10 @@ bool relationsSize(std::size_t &total,const SelectionLayerRelations &value) noex
         if (!addSize(total,sizeof(e)) || !addSize(total,e.first.size()) || !addSize(total,e.second.size())) return false;
     for (const auto *entries:{&value.locks.layers(),&value.locks.groups()})
         for (const auto &e:*entries) if (!addSize(total,sizeof(e)) || !addSize(total,e.id.size())) return false;
+    for (const auto &slice:value.slices)
+        if (!addSize(total,sizeof(slice)) || !addSize(total,slice.id.size()) || !addSize(total,slice.layerId.size())) return false;
+    for (const auto &guide:value.guides)
+        if (!addSize(total,sizeof(guide)) || !addSize(total,guide.id.size()) || !addSize(total,guide.artboardId.size())) return false;
     return true;
 }
 bool bitmapInputSize(const Asset &asset,std::size_t &bytes) noexcept {
@@ -324,7 +390,14 @@ bool bitmapInputSize(const Asset &asset,std::size_t &bytes) noexcept {
         return pixels.pixels.size()<=std::numeric_limits<std::size_t>::max()/sizeof(std::uint32_t) &&
                addSize(bytes,pixels.pixels.size()*sizeof(std::uint32_t));
     };
-    if (const auto *raster=std::get_if<RasterAsset>(&asset)) return addPixels(raster->pixels);
+    if (const auto *raster=std::get_if<RasterAsset>(&asset))
+        return addPixels(raster->pixels) && (!raster->scene3D || addSize(bytes,raster->scene3D->size())) &&
+            (!raster->nativeColor || (addSize(bytes,raster->nativeColor->samples.size()) &&
+             addElements(bytes,raster->nativeColor->preview.size(),sizeof(std::uint32_t)))) &&
+            (!raster->nativeMask || (addSize(bytes,raster->nativeMask->samples.size()) &&
+             addElements(bytes,raster->nativeMask->preview.size(),sizeof(std::uint32_t)))) &&
+            (!raster->textSource || (addSize(bytes,sizeof(TextRasterSource)) && addSize(bytes,raster->textSource->text.size()) &&
+             addSize(bytes,raster->textSource->fontFamily.size())));
     if (const auto *chunks=std::get_if<ChunkedRasterAsset>(&asset))
         for (const auto &chunk:chunks->chunks) if (!addPixels(chunk.pixels)) return false;
     if (const auto *video=std::get_if<VideoAsset>(&asset))
@@ -364,6 +437,9 @@ bool sameLayer(const Layer &a,const Layer &b) {
     if (bool(ac)!=bool(bc) || (ac && !(*ac==*bc))) return false;
     if (const auto *video=std::get_if<VideoLayer>(&a))
         if (!(video->playback==std::get<VideoLayer>(b).playback)) return false;
+    if (const auto *video=std::get_if<DynamicBitmapLayer>(&a))
+        if (video->originalFrames!=std::get<DynamicBitmapLayer>(b).originalFrames ||
+            video->sourceFootage!=std::get<DynamicBitmapLayer>(b).sourceFootage) return false;
     if (const auto *semantic=std::get_if<SemanticSegmentLayer>(&a))
         if (!(semantic->segmentation==std::get<SemanticSegmentLayer>(b).segmentation)) return false;
     if (const auto *reference=std::get_if<ReferenceLayer>(&a))
@@ -396,7 +472,19 @@ bool layerStructureSize(std::size_t &total,const Layer &layer,
     // A source-frame edit owns a mapping per exposure. Account for both
     // retained snapshots so history cannot bypass its explicit memory budget.
     if (const auto *video=std::get_if<VideoLayer>(&layer))
-        if (!addElements(total,video->playback.frameMap.size(),sizeof(std::optional<FrameIndex>))) return false;
+    {
+        if (!addElements(total,video->playback.frameMap.size(),sizeof(std::optional<FrameIndex>)) ||
+            !addElements(total,video->playback.editedFrames.size(),sizeof(VideoFrameOverride))) return false;
+        for (const auto &entry:video->playback.editedFrames) if (!text(entry.assetId)) return false;
+    }
+    if (const auto *video=std::get_if<DynamicBitmapLayer>(&layer)) {
+        if (!addElements(total,video->originalFrames.size(),sizeof(DynamicVideoOriginal))) return false;
+        for (const auto &entry:video->originalFrames) if (!text(entry.assetId)) return false;
+        if (video->sourceFootage) {
+            if (!addElements(total,video->sourceFootage->frames.size(),sizeof(std::string))) return false;
+            for (const auto &id:video->sourceFootage->frames) if (!text(id)) return false;
+        }
+    }
     if (const auto *semantic=std::get_if<SemanticSegmentLayer>(&layer)) {
         const auto &s=semantic->segmentation; const auto &t=s.taxonomy;
         if (!text(t.id) || !text(t.version) || !text(t.sourceUri) ||
@@ -447,23 +535,26 @@ struct CanvasGeometryGuard {
     Document &document;
     CanvasExtent extent;
     InfiniteCanvas infinite;
+    AffineTransform workPathTransform;
     std::vector<Layer> layers;
     std::vector<Artboard> artboards;
     SelectionLayerRelations relations;
+    std::vector<DocumentNote> notes;
+    std::vector<DocumentCountGroup> counts;
     DocumentAuthorship author;
     FormatVersion version;
     bool published=false;
     explicit CanvasGeometryGuard(Document &d)
-        :document(d),extent(d.extent),infinite(d.infiniteCanvas),layers(d.layers),
-         artboards(d.artboards),relations(d.relations),author(d.authorship),version(d.formatVersion) {
+        :document(d),extent(d.extent),infinite(d.infiniteCanvas),workPathTransform(d.workPathTransform),layers(d.layers),
+         artboards(d.artboards),relations(d.relations),notes(d.notes),counts(d.countGroups),author(d.authorship),version(d.formatVersion) {
         using std::swap; swap(document.layers,layers); swap(document.artboards,artboards);
-        swap(document.relations,relations); swap(document.authorship,author);
+        swap(document.relations,relations); swap(document.notes,notes); swap(document.countGroups,counts); swap(document.authorship,author);
     }
     ~CanvasGeometryGuard() noexcept {
         if (!published) {
-            using std::swap; document.extent=extent; document.infiniteCanvas=infinite;
+            using std::swap; document.extent=extent; document.infiniteCanvas=infinite;document.workPathTransform=workPathTransform;
             swap(document.layers,layers); swap(document.artboards,artboards);
-            swap(document.relations,relations); swap(document.authorship,author); document.formatVersion=version;
+            swap(document.relations,relations); swap(document.notes,notes); swap(document.countGroups,counts); swap(document.authorship,author); document.formatVersion=version;
         }
     }
 };
@@ -827,6 +918,110 @@ public:
         } catch (const std::bad_alloc &) { return {DocumentHistoryCode::LimitExceeded}; }
           catch (...) { return {DocumentHistoryCode::EditRejected}; }
     }
+
+    // Replay the two coupled values under one rollback guard. This method has
+    // no authority outside the bound document and always checks the snapshot
+    // before mutating it, including during undo and redo.
+    DocumentHistoryCode applyArrangement(const LayerArrangementChange &change,bool forward) {
+        const auto &before=forward ? change.before : change.after;
+        const auto &after=forward ? change.after : change.before;
+        const auto &oldRelations=forward ? change.beforeRelations : change.afterRelations;
+        const auto &newRelations=forward ? change.afterRelations : change.beforeRelations;
+        const auto *currentDocument=document();
+        if (!currentDocument || currentDocument->relations!=oldRelations || currentDocument->layers.size()!=before.size())
+            return DocumentHistoryCode::Conflict;
+        for (std::size_t i=0;i<before.size();++i)
+            if (!sameLayer(currentDocument->layers[i],before[i])) return DocumentHistoryCode::Conflict;
+        DocumentHistoryCode failure=DocumentHistoryCode::None;
+        const auto mutate=[&](Document &target) {
+            auto layers=after;auto relations=newRelations;auto authorship=target.authorship;
+            const auto version=target.formatVersion;
+            using std::swap;swap(target.layers,layers);swap(target.relations,relations);
+            struct Guard {
+                Document &target;std::vector<Layer> &layers;SelectionLayerRelations &relations;
+                DocumentAuthorship &authorship;FormatVersion version;bool published=false;
+                ~Guard() noexcept {if (!published) {using std::swap;swap(target.layers,layers);
+                    swap(target.relations,relations);swap(target.authorship,authorship);target.formatVersion=version;}}
+            } guard{target,layers,relations,authorship,version};
+            target.formatVersion={CurrentFormatMajor,CurrentFormatMinor};
+            if (!validate(target).ok()) {failure=DocumentHistoryCode::InvalidArgument;return false;}
+            recordDocumentChange(target);guard.published=true;return true;
+        };
+        if (file) {
+            const auto result=file->edit(mutate);
+            if (!result.ok()) return failure!=DocumentHistoryCode::None ? failure : fileFailure(file);
+            return result.changed ? DocumentHistoryCode::None : DocumentHistoryCode::Conflict;
+        }
+        return mutate(*memory) ? DocumentHistoryCode::None : failure;
+    }
+
+    DocumentHistoryResult arrangement(LayerArrangementResult plan,std::string_view label) {
+        if (!plan.ok()) return {DocumentHistoryCode::InvalidArgument};
+        if (!plan.relations) return layerOrder(plan.order,label);
+        if (busy) return {DocumentHistoryCode::Reentrant};
+        busy=true;struct Guard {bool &busy;~Guard(){busy=false;}} guard{busy};
+        if (const auto state=current();state!=DocumentHistoryCode::None) return {state};
+        if (preview) return {DocumentHistoryCode::PreviewActive};
+        try {
+            const auto *d=document();
+            if (!plan.ok() || plan.order.size()!=d->layers.size()) return {DocumentHistoryCode::InvalidArgument};
+            auto normalizedBefore=d->relations,normalizedAfter=*plan.relations;
+            for (const auto &group:d->relations.groups.groups())
+                if (!normalizedBefore.groups.setEmptyGroupAnchor(group.id,{})) return {DocumentHistoryCode::InvalidArgument};
+            for (const auto &group:plan.relations->groups.groups())
+                if (!normalizedAfter.groups.setEmptyGroupAnchor(group.id,{})) return {DocumentHistoryCode::InvalidArgument};
+            if (normalizedBefore!=normalizedAfter) return {DocumentHistoryCode::InvalidArgument};
+            std::unordered_set<std::string_view> seen;
+            std::vector<Layer> after;after.reserve(plan.order.size());
+            bool changed=d->relations!=*plan.relations;
+            for (std::size_t i=0;i<plan.order.size();++i) {
+                const auto &id=plan.order[i];const auto *layer=findLayer(*d,id);
+                if (!layer || !seen.insert(id).second) return {DocumentHistoryCode::InvalidArgument};
+                if (layerProperties(d->layers[i]).id!=id) {
+                    changed=true;
+                    const auto &oldId=layerProperties(d->layers[i]).id;
+                    if (hasLayerLock(d->relations.locks.effective(*d,oldId),LayerLock::Structure))
+                        return {DocumentHistoryCode::EditRejected};
+                }
+                after.push_back(*layer);
+            }
+            if (!changed) return {};
+            Document projected;projected.layers=after;projected.relations=*plan.relations;
+            // A locked group protects its own row and every ancestor row,
+            // even when the group contains no flat artwork layers.
+            for (const auto &entry:d->relations.locks.groups()) if (hasLayerLock(entry.flags,LayerLock::Structure)) {
+                auto id=std::string_view(entry.id);
+                while (!id.empty()) {
+                    const auto *oldGroup=d->relations.groups.find(id);
+                    const auto *newGroup=projected.relations.groups.find(id);
+                    if (!oldGroup || !newGroup || *oldGroup!=*newGroup) return {DocumentHistoryCode::EditRejected};
+                    const auto oldRows=layerGroupChildren(*d,oldGroup->parentId);
+                    const auto newRows=layerGroupChildren(projected,newGroup->parentId);
+                    const auto a=std::ranges::find(oldRows,id),b=std::ranges::find(newRows,id);
+                    if (a==oldRows.end() || b==newRows.end() || a-oldRows.begin()!=b-newRows.begin())
+                        return {DocumentHistoryCode::EditRejected};
+                    id=oldGroup->parentId;
+                }
+            }
+            std::size_t bytes=sizeof(Entry)+sizeof(LayerArrangementChange);
+            if (!addSize(bytes,label.size()) || !addElements(bytes,d->layers.size(),2*sizeof(Layer)) ||
+                !relationsSize(bytes,d->relations) || !relationsSize(bytes,*plan.relations))
+                return {DocumentHistoryCode::BudgetExceeded};
+            const std::vector<KeyframePlacement> keys;
+            for (const auto *layers:std::array<const std::vector<Layer> *,2>{&d->layers,&after})
+                for (const auto &layer:*layers)
+                    if (!layerStructureSize(bytes,layer,keys)) return {DocumentHistoryCode::BudgetExceeded};
+            if (!canAdmit(bytes)) return {DocumentHistoryCode::BudgetExceeded};
+            undo.reserve(undo.size()+1);
+            auto entry=std::make_unique<Entry>();entry->label=label;entry->bytes=bytes;
+            entry->change.emplace<std::unique_ptr<LayerArrangementChange>>(
+                std::make_unique<LayerArrangementChange>(LayerArrangementChange{d->layers,std::move(after),d->relations,std::move(*plan.relations)}));
+            const auto code=applyArrangement(*std::get<std::unique_ptr<LayerArrangementChange>>(entry->change),true);
+            if (code!=DocumentHistoryCode::None) return {code};
+            return publish(std::move(entry));
+        } catch (const std::bad_alloc &) {return {DocumentHistoryCode::LimitExceeded};}
+          catch (...) {return {DocumentHistoryCode::EditRejected};}
+    }
     DocumentHistoryCode applyPixelAspect(const PixelAspectChange &change,bool forward) {
         const auto *d=document(); if (!d) return DocumentHistoryCode::NotBound;
         const auto expected=forward ? change.before : change.after;
@@ -877,6 +1072,276 @@ public:
         } catch (const std::bad_alloc &) { return {DocumentHistoryCode::LimitExceeded}; }
           catch (...) { return {DocumentHistoryCode::EditRejected}; }
     }
+    DocumentHistoryCode applyPhysicalResolution(const PhysicalResolutionChange &change,bool forward) {
+        const auto *d=document(); if (!d) return DocumentHistoryCode::NotBound;
+        const auto expected=forward ? change.before : change.after;
+        const auto next=forward ? change.after : change.before;
+        if (d->pixelsPerInch!=expected) return DocumentHistoryCode::Conflict;
+        DocumentHistoryCode failure=DocumentHistoryCode::None;
+        const auto mutate=[&](Document &target) {
+            const auto before=target.pixelsPerInch;const auto version=target.formatVersion;
+            auto author=target.authorship;
+            struct Guard {
+                Document &document;std::optional<double> value;FormatVersion version;
+                DocumentAuthorship &author;bool published=false;
+                ~Guard() noexcept {if (!published) {using std::swap;document.pixelsPerInch=value;
+                    document.formatVersion=version;swap(document.authorship,author);}}
+            } guard{target,before,version,author};
+            target.pixelsPerInch=next;target.formatVersion.minor=CurrentFormatMinor;
+            if (!validate(target).ok()) {failure=DocumentHistoryCode::InvalidArgument;return false;}
+            recordDocumentChange(target);guard.published=true;return true;
+        };
+        if (file) {
+            const auto result=file->edit(mutate);
+            if (!result.ok()) return failure!=DocumentHistoryCode::None ? failure : fileFailure(file);
+            return result.changed ? DocumentHistoryCode::None : DocumentHistoryCode::Conflict;
+        }
+        return mutate(*memory) ? DocumentHistoryCode::None : failure;
+    }
+    DocumentHistoryResult physicalResolution(std::optional<double> next,std::string_view label) {
+        if (busy) return {DocumentHistoryCode::Reentrant};
+        busy=true;struct Guard {bool &value;~Guard(){value=false;}} guard{busy};
+        if (const auto state=current();state!=DocumentHistoryCode::None) return {state};
+        if (preview) return {DocumentHistoryCode::PreviewActive};
+        if (next && (!std::isfinite(*next) || *next<=0)) return {DocumentHistoryCode::InvalidArgument};
+        try {
+            const auto *d=document();if (!d) return {DocumentHistoryCode::NotBound};
+            if (next==d->pixelsPerInch) {
+                if (file) {const auto result=file->edit([](Document &){return true;});
+                    if (!result.ok()) return {fileFailure(file)};}
+                return {};
+            }
+            std::size_t bytes=sizeof(Entry);
+            if (!addSize(bytes,label.size()) || !canAdmit(bytes)) return {DocumentHistoryCode::BudgetExceeded};
+            undo.reserve(undo.size()+1);
+            auto entry=std::make_unique<Entry>();entry->label=label;entry->bytes=bytes;
+            entry->change.emplace<PhysicalResolutionChange>(PhysicalResolutionChange{d->pixelsPerInch,next});
+            const auto result=applyPhysicalResolution(std::get<PhysicalResolutionChange>(entry->change),true);
+            if (result!=DocumentHistoryCode::None) return {result};
+            return publish(std::move(entry));
+        } catch (const std::bad_alloc &) {return {DocumentHistoryCode::LimitExceeded};}
+          catch (...) {return {DocumentHistoryCode::EditRejected};}
+    }
+    DocumentHistoryCode applyMeasurementScale(const MeasurementScaleChange &change,bool forward) {
+        const auto *d=document();if (!d) return DocumentHistoryCode::NotBound;
+        const auto &expected=forward ? change.before : change.after;
+        const auto &next=forward ? change.after : change.before;
+        if (d->measurementScale!=expected) return DocumentHistoryCode::Conflict;
+        DocumentHistoryCode failure=DocumentHistoryCode::None;
+        const auto mutate=[&](Document &target) {
+            auto before=target.measurementScale;const auto version=target.formatVersion;auto author=target.authorship;
+            struct Guard {
+                Document &document;std::optional<DocumentMeasurementScale> &value;FormatVersion version;
+                DocumentAuthorship &author;bool published=false;
+                ~Guard() noexcept {if (!published) {using std::swap;swap(document.measurementScale,value);
+                    document.formatVersion=version;swap(document.authorship,author);}}
+            } guard{target,before,version,author};
+            target.measurementScale=next;target.formatVersion.minor=CurrentFormatMinor;
+            if (!validate(target).ok()) {failure=DocumentHistoryCode::InvalidArgument;return false;}
+            recordDocumentChange(target);guard.published=true;return true;
+        };
+        if (file) {
+            const auto result=file->edit(mutate);
+            if (!result.ok()) return failure!=DocumentHistoryCode::None ? failure : fileFailure(file);
+            return result.changed ? DocumentHistoryCode::None : DocumentHistoryCode::Conflict;
+        }
+        return mutate(*memory) ? DocumentHistoryCode::None : failure;
+    }
+    DocumentHistoryResult measurementScale(std::optional<DocumentMeasurementScale> next,std::string_view label) {
+        if (busy) return {DocumentHistoryCode::Reentrant};
+        busy=true;struct Guard {bool &value;~Guard(){value=false;}} guard{busy};
+        if (const auto state=current();state!=DocumentHistoryCode::None) return {state};
+        if (preview) return {DocumentHistoryCode::PreviewActive};
+        if (next && !validMeasurementScale(*next)) return {DocumentHistoryCode::InvalidArgument};
+        try {
+            const auto *d=document();if (!d) return {DocumentHistoryCode::NotBound};
+            if (d->measurementScale==next) {
+                if (file) {const auto result=file->edit([](Document &){return true;});
+                    if (!result.ok()) return {fileFailure(file)};}
+                return {};
+            }
+            std::size_t bytes=sizeof(Entry);
+            if (!addSize(bytes,label.size()) || (next && !addSize(bytes,next->logicalUnit.size())) ||
+                (d->measurementScale && !addSize(bytes,d->measurementScale->logicalUnit.size())) || !canAdmit(bytes))
+                return {DocumentHistoryCode::BudgetExceeded};
+            undo.reserve(undo.size()+1);
+            auto entry=std::make_unique<Entry>();entry->label=label;entry->bytes=bytes;
+            entry->change.emplace<MeasurementScaleChange>(MeasurementScaleChange{d->measurementScale,std::move(next)});
+            const auto code=applyMeasurementScale(std::get<MeasurementScaleChange>(entry->change),true);
+            if (code!=DocumentHistoryCode::None) return {code};
+            return publish(std::move(entry));
+        } catch (const std::bad_alloc &) {return {DocumentHistoryCode::LimitExceeded};}
+          catch (...) {return {DocumentHistoryCode::EditRejected};}
+    }
+    // Replay a complete immutable note snapshot only against its exact prior
+    // value. The guard restores notes and authorship if validation or durable
+    // publication fails; the caller owns synchronization and work limits.
+    DocumentHistoryCode applyDocumentNotes(const DocumentNotesChange &change,bool forward) {
+        const auto *d=document();if (!d) return DocumentHistoryCode::NotBound;
+        const auto &expected=forward ? change.before : change.after;
+        const auto &next=forward ? change.after : change.before;
+        if (d->notes!=expected) return DocumentHistoryCode::Conflict;
+        DocumentHistoryCode failure=DocumentHistoryCode::None;
+        const auto mutate=[&](Document &target) {
+            if (target.notes!=expected) {failure=DocumentHistoryCode::Conflict;return false;}
+            auto prior=target.notes;const auto version=target.formatVersion;auto author=target.authorship;
+            struct Guard {
+                Document &document;std::vector<DocumentNote> &prior;DocumentAuthorship &author;
+                FormatVersion version;bool published=false;
+                ~Guard() noexcept {if (!published) {using std::swap;swap(document.notes,prior);
+                    swap(document.authorship,author);document.formatVersion=version;}}
+            } guard{target,prior,author,version};
+            target.notes=next;target.formatVersion.minor=CurrentFormatMinor;
+            if (!validate(target).ok()) {failure=DocumentHistoryCode::InvalidArgument;return false;}
+            recordDocumentChange(target);guard.published=true;return true;
+        };
+        if (file) {
+            const auto result=file->edit(mutate);
+            if (!result.ok()) return failure!=DocumentHistoryCode::None ? failure : fileFailure(file);
+            return result.changed ? DocumentHistoryCode::None : DocumentHistoryCode::Conflict;
+        }
+        return mutate(*memory) ? DocumentHistoryCode::None : failure;
+    }
+    DocumentHistoryResult documentNotes(std::vector<DocumentNote> next,std::string_view label) {
+        if (busy) return {DocumentHistoryCode::Reentrant};
+        busy=true;struct Guard {bool &value;~Guard(){value=false;}} guard{busy};
+        if (const auto state=current();state!=DocumentHistoryCode::None) return {state};
+        if (preview) return {DocumentHistoryCode::PreviewActive};
+        try {
+            const auto *d=document();if (!d) return {DocumentHistoryCode::NotBound};
+            if (d->notes==next) {
+                if (file) {const auto result=file->edit([](Document &){return true;});
+                    if (!result.ok()) return {fileFailure(file)};}
+                return {};
+            }
+            std::size_t bytes=sizeof(Entry)+sizeof(DocumentNotesChange);
+            if (!addSize(bytes,label.size()) || !noteBytes(bytes,d->notes) || !noteBytes(bytes,next) || !canAdmit(bytes))
+                return {DocumentHistoryCode::BudgetExceeded};
+            undo.reserve(undo.size()+1);
+            auto entry=std::make_unique<Entry>();entry->label=label;entry->bytes=bytes;
+            entry->change.emplace<std::unique_ptr<DocumentNotesChange>>(
+                std::make_unique<DocumentNotesChange>(DocumentNotesChange{d->notes,std::move(next)}));
+            const auto code=applyDocumentNotes(*std::get<std::unique_ptr<DocumentNotesChange>>(entry->change),true);
+            if (code!=DocumentHistoryCode::None) return {code};
+            return publish(std::move(entry));
+        } catch (const std::bad_alloc &) {return {DocumentHistoryCode::LimitExceeded};}
+          catch (...) {return {DocumentHistoryCode::EditRejected};}
+    }
+    // Replay a complete immutable count snapshot only against its exact prior
+    // value. The guard restores count groups and authorship if validation or durable
+    // publication fails; the caller owns synchronization and work limits.
+    DocumentHistoryCode applyDocumentCounts(const DocumentCountsChange &change,bool forward) {
+        const auto *d=document();if (!d) return DocumentHistoryCode::NotBound;
+        const auto &expected=forward ? change.before : change.after;
+        const auto &next=forward ? change.after : change.before;
+        if (d->countGroups!=expected) return DocumentHistoryCode::Conflict;
+        DocumentHistoryCode failure=DocumentHistoryCode::None;
+        const auto mutate=[&](Document &target) {
+            if (target.countGroups!=expected) {failure=DocumentHistoryCode::Conflict;return false;}
+            auto prior=target.countGroups;const auto version=target.formatVersion;auto author=target.authorship;
+            struct Guard {
+                Document &document;std::vector<DocumentCountGroup> &prior;DocumentAuthorship &author;
+                FormatVersion version;bool published=false;
+                ~Guard() noexcept {if (!published) {using std::swap;swap(document.countGroups,prior);
+                    swap(document.authorship,author);document.formatVersion=version;}}
+            } guard{target,prior,author,version};
+            target.countGroups=next;target.formatVersion.minor=CurrentFormatMinor;
+            if (!validate(target).ok()) {failure=DocumentHistoryCode::InvalidArgument;return false;}
+            recordDocumentChange(target);guard.published=true;return true;
+        };
+        if (file) {
+            const auto result=file->edit(mutate);
+            if (!result.ok()) return failure!=DocumentHistoryCode::None ? failure : fileFailure(file);
+            return result.changed ? DocumentHistoryCode::None : DocumentHistoryCode::Conflict;
+        }
+        return mutate(*memory) ? DocumentHistoryCode::None : failure;
+    }
+    DocumentHistoryResult documentCounts(std::vector<DocumentCountGroup> next,std::string_view label) {
+        if (busy) return {DocumentHistoryCode::Reentrant};
+        busy=true;struct Guard {bool &value;~Guard(){value=false;}} guard{busy};
+        if (const auto state=current();state!=DocumentHistoryCode::None) return {state};
+        if (preview) return {DocumentHistoryCode::PreviewActive};
+        try {
+            const auto *d=document();if (!d) return {DocumentHistoryCode::NotBound};
+            if (d->countGroups==next) {
+                if (file) {const auto result=file->edit([](Document &){return true;});
+                    if (!result.ok()) return {fileFailure(file)};}
+                return {};
+            }
+            std::size_t bytes=sizeof(Entry)+sizeof(DocumentCountsChange);
+            if (!addSize(bytes,label.size()) || !countBytes(bytes,d->countGroups) || !countBytes(bytes,next) || !canAdmit(bytes))
+                return {DocumentHistoryCode::BudgetExceeded};
+            undo.reserve(undo.size()+1);
+            auto entry=std::make_unique<Entry>();entry->label=label;entry->bytes=bytes;
+            entry->change.emplace<std::unique_ptr<DocumentCountsChange>>(
+                std::make_unique<DocumentCountsChange>(DocumentCountsChange{d->countGroups,std::move(next)}));
+            const auto code=applyDocumentCounts(*std::get<std::unique_ptr<DocumentCountsChange>>(entry->change),true);
+            if (code!=DocumentHistoryCode::None) return {code};
+            return publish(std::move(entry));
+        } catch (const std::bad_alloc &) {return {DocumentHistoryCode::LimitExceeded};}
+          catch (...) {return {DocumentHistoryCode::EditRejected};}
+    }
+    DocumentHistoryCode applyWorkPath(const WorkPathChange &change,bool forward) {
+        const auto *d=document();if (!d) return DocumentHistoryCode::NotBound;
+        const auto &expected=forward ? change.before : change.after;
+        const auto &next=forward ? change.after : change.before;
+        const auto expectedOrigin=forward ? change.beforeOrigin : change.afterOrigin;
+        const auto nextOrigin=forward ? change.afterOrigin : change.beforeOrigin;
+        const auto &expectedTransform=forward ? change.beforeTransform : change.afterTransform;
+        const auto &nextTransform=forward ? change.afterTransform : change.beforeTransform;
+        if (d->workPathAssetId!=expected || d->workPathOrigin!=expectedOrigin ||
+            !sameTransform(d->workPathTransform,expectedTransform)) return DocumentHistoryCode::Conflict;
+        if (next && !findVectorAsset(*d,*next)) return DocumentHistoryCode::Conflict;
+        DocumentHistoryCode failure=DocumentHistoryCode::None;
+        const auto mutate=[&](Document &target) {
+            auto before=target.workPathAssetId;const auto origin=target.workPathOrigin;const auto transform=target.workPathTransform;
+            const auto version=target.formatVersion;auto author=target.authorship;
+            struct Guard {
+                Document &document;std::optional<std::string> &value;CanvasOrigin origin;AffineTransform transform;FormatVersion version;
+                DocumentAuthorship &author;bool published=false;
+                ~Guard() noexcept {if (!published) {using std::swap;swap(document.workPathAssetId,value);
+                    document.workPathOrigin=origin;document.workPathTransform=transform;document.formatVersion=version;swap(document.authorship,author);}}
+            } guard{target,before,origin,transform,version,author};
+            target.workPathAssetId=next;target.workPathOrigin=nextOrigin;target.workPathTransform=nextTransform;
+            target.formatVersion.minor=CurrentFormatMinor;
+            if (!validate(target).ok()) {failure=DocumentHistoryCode::InvalidArgument;return false;}
+            recordDocumentChange(target);guard.published=true;return true;
+        };
+        if (file) {
+            const auto result=file->edit(mutate);
+            if (!result.ok()) return failure!=DocumentHistoryCode::None ? failure : fileFailure(file);
+            return result.changed ? DocumentHistoryCode::None : DocumentHistoryCode::Conflict;
+        }
+        return mutate(*memory) ? DocumentHistoryCode::None : failure;
+    }
+    DocumentHistoryResult workPath(std::optional<std::string> next,CanvasOrigin origin,std::string_view label) {
+        if (busy) return {DocumentHistoryCode::Reentrant};
+        busy=true;struct Guard {bool &value;~Guard(){value=false;}} guard{busy};
+        if (const auto state=current();state!=DocumentHistoryCode::None) return {state};
+        if (preview) return {DocumentHistoryCode::PreviewActive};
+        try {
+            const auto *d=document();if (!d) return {DocumentHistoryCode::NotBound};
+            if (next && (next->empty() || !findVectorAsset(*d,*next))) return {DocumentHistoryCode::InvalidArgument};
+            if (!next && origin!=CanvasOrigin{}) return {DocumentHistoryCode::InvalidArgument};
+            if (d->workPathAssetId==next && d->workPathOrigin==origin && sameTransform(d->workPathTransform,AffineTransform{})) {
+                if (file) {const auto result=file->edit([](Document &){return true;});
+                    if (!result.ok()) return {fileFailure(file)};}
+                return {};
+            }
+            std::size_t bytes=sizeof(Entry);
+            if (!addSize(bytes,label.size()) || (next && !addSize(bytes,next->size())) ||
+                (d->workPathAssetId && !addSize(bytes,d->workPathAssetId->size())) || !canAdmit(bytes))
+                return {DocumentHistoryCode::BudgetExceeded};
+            undo.reserve(undo.size()+1);
+            auto entry=std::make_unique<Entry>();entry->label=label;entry->bytes=bytes;
+            entry->change.emplace<WorkPathChange>(WorkPathChange{d->workPathAssetId,std::move(next),d->workPathOrigin,origin,
+                d->workPathTransform,AffineTransform{}});
+            const auto code=applyWorkPath(std::get<WorkPathChange>(entry->change),true);
+            if (code!=DocumentHistoryCode::None) return {code};
+            return publish(std::move(entry));
+        } catch (const std::bad_alloc &) {return {DocumentHistoryCode::LimitExceeded};}
+          catch (...) {return {DocumentHistoryCode::EditRejected};}
+    }
     DocumentHistoryCode applyCanvasGeometryChange(const CanvasGeometryChange &change,bool forward) {
         const auto *d=document(); if (!d) return DocumentHistoryCode::NotBound;
         const auto &expected=forward ? change.before : change.after;
@@ -887,8 +1352,16 @@ public:
         const auto &nextBoards=forward ? change.afterArtboards : change.beforeArtboards;
         const auto &expectedRelations=forward ? change.beforeRelations : change.afterRelations;
         const auto &nextRelations=forward ? change.afterRelations : change.beforeRelations;
-        if (d->canvasMode!=change.mode || canvasRegion(*d)!=expected || d->layers.size()!=expectedLayers.size() ||
-            d->artboards!=expectedBoards || d->relations!=expectedRelations) return DocumentHistoryCode::Conflict;
+        const auto &expectedNotes=forward ? change.beforeNotes : change.afterNotes;
+        const auto &nextNotes=forward ? change.afterNotes : change.beforeNotes;
+        const auto &expectedCounts=forward ? change.beforeCounts : change.afterCounts;
+        const auto &nextCounts=forward ? change.afterCounts : change.beforeCounts;
+        const auto &expectedPath=forward ? change.beforeWorkPathTransform : change.afterWorkPathTransform;
+        const auto &nextPath=forward ? change.afterWorkPathTransform : change.beforeWorkPathTransform;
+        if (d->workPathAssetId!=change.workPathId || d->workPathOrigin!=change.workPathOrigin ||
+            !sameTransform(d->workPathTransform,expectedPath) ||
+            d->canvasMode!=change.mode || canvasRegion(*d)!=expected || d->layers.size()!=expectedLayers.size() ||
+            d->artboards!=expectedBoards || d->relations!=expectedRelations || d->notes!=expectedNotes || d->countGroups!=expectedCounts) return DocumentHistoryCode::Conflict;
         for (std::size_t i=0;i<d->layers.size();++i)
             if (!sameLayer(d->layers[i],expectedLayers[i])) return DocumentHistoryCode::Conflict;
         for (const auto &asset:change.assets) {
@@ -922,6 +1395,7 @@ public:
             target.extent=next.extent;
             if (change.mode==CanvasMode::Infinite) target.infiniteCanvas.origin=next.origin;
             target.layers=nextLayers; target.artboards=nextBoards; target.relations=nextRelations;
+            target.notes=nextNotes;target.countGroups=nextCounts;target.workPathTransform=nextPath;
             target.formatVersion.minor=CurrentFormatMinor;
             if (!validate(target).ok()) { failure=DocumentHistoryCode::InvalidArgument; return false; }
             recordDocumentChange(target); guard.published=true; assets.published=true; return true;
@@ -959,12 +1433,45 @@ public:
             change->beforeLayers=d->layers; change->afterLayers=d->layers;
             change->beforeArtboards=d->artboards; change->afterArtboards=d->artboards;
             change->beforeRelations=d->relations; change->afterRelations=d->relations;
+            change->beforeNotes=d->notes;change->afterNotes=d->notes;
+            change->beforeCounts=d->countGroups;change->afterCounts=d->countGroups;
+            change->workPathId=d->workPathAssetId;change->workPathOrigin=d->workPathOrigin;
+            change->beforeWorkPathTransform=d->workPathTransform;change->afterWorkPathTransform=d->workPathTransform;
             if (offset!=CanvasOrigin{}) {
+                for (auto &note:change->afterNotes) {
+                    note.x+=offset.x;note.y+=offset.y;
+                    if (!std::isfinite(note.x) || !std::isfinite(note.y)) return {DocumentHistoryCode::InvalidArgument};
+                }
+                for (auto &group:change->afterCounts) for (auto &marker:group.markers) {
+                    marker.x+=offset.x;marker.y+=offset.y;
+                    if (!std::isfinite(marker.x) || !std::isfinite(marker.y)) return {DocumentHistoryCode::InvalidArgument};
+                }
+                if (d->workPathAssetId) {
+                    change->afterWorkPathTransform.translationX+=offset.x;
+                    change->afterWorkPathTransform.translationY+=offset.y;
+                    if (!validTransform(change->afterWorkPathTransform)) return {DocumentHistoryCode::InvalidArgument};
+                }
                 for (const auto &layer:d->layers) {
                     const auto &p=layerProperties(layer);
                     if (p.blendMode==RasterBlendMode::Dissolve ||
                         hasLayerLock(d->relations.locks.effective(*d,p.id),LayerLock::Transform))
                         return {DocumentHistoryCode::EditRejected};
+                }
+                for (const auto &group:d->relations.groups.groups()) if (group.mask || group.vectorMask) {
+                    if (hasLayerLock(d->relations.locks.effectiveGroup(*d,group.id),LayerLock::Transform))
+                        return {DocumentHistoryCode::EditRejected};
+                    if (group.mask) {
+                        auto mask=*group.mask;
+                        mask.transform.translationX+=offset.x;mask.transform.translationY+=offset.y;
+                        if (!change->afterRelations.groups.setMask(group.id,std::move(mask)))
+                            return {DocumentHistoryCode::InvalidArgument};
+                    }
+                    if (group.vectorMask) {
+                        auto mask=*group.vectorMask;
+                        mask.transform.translationX+=offset.x;mask.transform.translationY+=offset.y;
+                        if (!change->afterRelations.groups.setVectorMask(group.id,std::move(mask)))
+                            return {DocumentHistoryCode::InvalidArgument};
+                    }
                 }
                 for (auto &board:change->afterArtboards) {
                     const auto x=std::int64_t(board.region.origin.x)+offset.x;
@@ -1008,7 +1515,9 @@ public:
             std::size_t bytes=sizeof(Entry)+sizeof(CanvasGeometryChange);
             if (!addSize(bytes,label.size()) || !addElements(bytes,d->layers.size(),2*sizeof(Layer)) ||
                 !artboardBytes(bytes,change->beforeArtboards) || !artboardBytes(bytes,change->afterArtboards) ||
-                !relationsSize(bytes,change->beforeRelations) || !relationsSize(bytes,change->afterRelations))
+                !relationsSize(bytes,change->beforeRelations) || !relationsSize(bytes,change->afterRelations) ||
+                !noteBytes(bytes,change->beforeNotes) || !noteBytes(bytes,change->afterNotes) ||
+                !countBytes(bytes,change->beforeCounts) || !countBytes(bytes,change->afterCounts))
                 return {DocumentHistoryCode::BudgetExceeded};
             const std::vector<KeyframePlacement> keys;
             for (const auto *layers:std::array<const std::vector<Layer> *,2>{&change->beforeLayers,&change->afterLayers})
@@ -1080,6 +1589,49 @@ public:
             change->beforeLayers=d->layers; change->afterLayers=d->layers;
             change->beforeArtboards=d->artboards; change->afterArtboards=d->artboards;
             change->beforeRelations=d->relations; change->afterRelations=d->relations;
+            change->beforeNotes=d->notes;change->afterNotes=d->notes;
+            change->beforeCounts=d->countGroups;change->afterCounts=d->countGroups;
+            for (auto &note:change->afterNotes) {
+                const double x=t.m11*note.x+t.m21*note.y+t.translationX;
+                const double y=t.m12*note.x+t.m22*note.y+t.translationY;
+                if (!std::isfinite(x) || !std::isfinite(y)) return {DocumentHistoryCode::InvalidArgument};
+                note.x=x;note.y=y;
+            }
+            for (auto &group:change->afterCounts) for (auto &marker:group.markers) {
+                const double x=t.m11*marker.x+t.m21*marker.y+t.translationX;
+                const double y=t.m12*marker.x+t.m22*marker.y+t.translationY;
+                if (!std::isfinite(x) || !std::isfinite(y)) return {DocumentHistoryCode::InvalidArgument};
+                marker.x=x;marker.y=y;
+            }
+            // Group coverage has its own document-space transform. Compose
+            // it with the canvas transform so the group and its mask remain
+            // together for rotation, reflection and resize; retain the
+            // immutable coverage for exact undo and future edits.
+            for (const auto &group:d->relations.groups.groups()) if (group.mask || group.vectorMask) {
+                if (hasLayerLock(d->relations.locks.effectiveGroup(*d,group.id),LayerLock::Transform))
+                    return {DocumentHistoryCode::EditRejected};
+                if (group.mask) {
+                    auto mask=*group.mask;
+                    mask.transform=canvas_affine_detail::compose(t,mask.transform);
+                    if (!change->afterRelations.groups.setMask(group.id,std::move(mask)))
+                        return {DocumentHistoryCode::InvalidArgument};
+                }
+                if (group.vectorMask) {
+                    auto mask=*group.vectorMask;
+                    mask.transform=canvas_affine_detail::compose(t,mask.transform);
+                    if (!change->afterRelations.groups.setVectorMask(group.id,std::move(mask)))
+                        return {DocumentHistoryCode::InvalidArgument};
+                }
+            }
+            change->workPathId=d->workPathAssetId;change->workPathOrigin=d->workPathOrigin;
+            change->beforeWorkPathTransform=d->workPathTransform;change->afterWorkPathTransform=d->workPathTransform;
+            if (d->workPathAssetId) {
+                auto world=d->workPathTransform;world.translationX+=d->workPathOrigin.x;world.translationY+=d->workPathOrigin.y;
+                change->afterWorkPathTransform=canvas_affine_detail::compose(plan.transform,world);
+                change->afterWorkPathTransform.translationX-=d->workPathOrigin.x;
+                change->afterWorkPathTransform.translationY-=d->workPathOrigin.y;
+                if (!canvas_affine_detail::invertible(change->afterWorkPathTransform)) return {DocumentHistoryCode::InvalidArgument};
+            }
             std::size_t assetBytes=0;
             struct PixelScale {
                 std::uint64_t xNumerator=1,xDenominator=1,yNumerator=1,yDenominator=1;
@@ -1229,6 +1781,9 @@ public:
                         return {DocumentHistoryCode::EditRejected};
                     Asset resized; CanvasExtent oldDense{},newDense{};
                     if (raster) {
+                        // The preview and retained scene must be regenerated
+                        // together by the scene owner, never independently.
+                        if (raster->scene3D || raster->nativeColor || raster->nativeMask || raster->textSource) return {DocumentHistoryCode::EditRejected};
                         RasterLayer output;
                         if (const auto code=resizePixels(raster->pixels,output); code!=DocumentHistoryCode::None) return {code};
                         resized=RasterAsset{raster->id,std::move(output)};
@@ -1376,7 +1931,9 @@ public:
             std::size_t bytes=sizeof(Entry)+sizeof(CanvasGeometryChange);
             if (!addSize(bytes,label.size()) || !addSize(bytes,assetBytes) || !addElements(bytes,d->layers.size(),2*sizeof(Layer)) ||
                 !artboardBytes(bytes,change->beforeArtboards) || !artboardBytes(bytes,change->afterArtboards) ||
-                !relationsSize(bytes,change->beforeRelations) || !relationsSize(bytes,change->afterRelations))
+                !relationsSize(bytes,change->beforeRelations) || !relationsSize(bytes,change->afterRelations) ||
+                !noteBytes(bytes,change->beforeNotes) || !noteBytes(bytes,change->afterNotes) ||
+                !countBytes(bytes,change->beforeCounts) || !countBytes(bytes,change->afterCounts))
                 return {DocumentHistoryCode::BudgetExceeded};
             const std::vector<KeyframePlacement> keys;
             for (const auto *layers:std::array<const std::vector<Layer> *,2>{&change->beforeLayers,&change->afterLayers})
@@ -1489,6 +2046,188 @@ public:
           catch (...) { return {DocumentHistoryCode::EditRejected}; }
     }
 
+    // Replay one scene and preview as a single value. Exact snapshot matching
+    // prevents undo from overwriting an untracked edit by another owner.
+    DocumentHistoryCode applyScene3DRaster(const Scene3DRasterChange &change,bool forward) {
+        const auto &expected=forward ? change.before : change.after;
+        const auto &next=forward ? change.after : change.before;
+        const std::string id(expected.id()); const auto *d=document();
+        const auto *asset=d ? findAsset(*d,id) : nullptr;
+        if (!asset || !expected.matches(*asset)) return DocumentHistoryCode::Conflict;
+        const auto locks=d->relations.locks.assetLocks(*d,id);
+        if (hasLayerLock(locks,LayerLock::Pixels) || hasLayerLock(locks,LayerLock::Transparency))
+            return DocumentHistoryCode::EditRejected;
+        auto restored=next.restore(); auto *replacement=std::get_if<RasterAsset>(&restored);
+        if (!replacement) return DocumentHistoryCode::InvalidArgument;
+        DocumentHistoryCode failure=DocumentHistoryCode::None;
+        const auto mutate=[&](Document &target) {
+            auto *raster=findRasterAsset(target,id);
+            if (!raster) { failure=DocumentHistoryCode::Conflict; return false; }
+            struct Guard {
+                Document &document; RasterAsset &raster; RasterAsset saved;
+                DocumentAuthorship author; FormatVersion version; bool committed=false;
+                Guard(Document &d,RasterAsset &r) : document(d),raster(r),saved(r),author(d.authorship),version(d.formatVersion) {}
+                ~Guard() noexcept {
+                    if (!committed) { using std::swap; swap(raster,saved); swap(document.authorship,author); document.formatVersion=version; }
+                }
+            } guard(target,*raster);
+            *raster=std::move(*replacement); target.formatVersion={CurrentFormatMajor,CurrentFormatMinor};
+            if (!validate(target).ok()) { failure=DocumentHistoryCode::InvalidArgument; return false; }
+            recordDocumentChange(target); guard.committed=true; return true;
+        };
+        if (file) {
+            const auto result=file->edit(mutate);
+            if (!result.ok()) return failure!=DocumentHistoryCode::None ? failure : fileFailure(file);
+            return result.changed ? DocumentHistoryCode::None : DocumentHistoryCode::Conflict;
+        }
+        return mutate(*memory) ? DocumentHistoryCode::None : failure;
+    }
+
+    DocumentHistoryResult scene3DRaster(RasterAsset content,std::uint64_t expectedRevision,std::string_view label) {
+        if (busy) return {DocumentHistoryCode::Reentrant};
+        busy=true; struct Guard { bool &b; ~Guard(){b=false;} } guard{busy};
+        if (const auto state=current(); state!=DocumentHistoryCode::None) return {state};
+        if (preview) return {DocumentHistoryCode::PreviewActive};
+        try {
+            const auto *d=document();
+            if (!d || d->authorship.revision()!=expectedRevision) return {DocumentHistoryCode::Conflict};
+            const auto *original=findRasterAsset(*d,content.id);
+            if (!original || original->nativeColor || original->nativeMask || original->textSource ||
+                content.nativeColor || content.nativeMask || content.textSource ||
+                (!original->scene3D && !content.scene3D) ||
+                (content.scene3D && content.scene3D->empty()) || content.pixels.width<=0 || content.pixels.height<=0 ||
+                std::uint64_t(content.pixels.width)*content.pixels.height!=content.pixels.pixels.size())
+                return {DocumentHistoryCode::InvalidArgument};
+            const auto locks=d->relations.locks.assetLocks(*d,content.id);
+            if (hasLayerLock(locks,LayerLock::Pixels) || hasLayerLock(locks,LayerLock::Transparency))
+                return {DocumentHistoryCode::EditRejected};
+            const Asset beforeAsset=*original,afterAsset=std::move(content);
+            std::size_t input=0;
+            if (!bitmapInputSize(beforeAsset,input) || !bitmapInputSize(afterAsset,input) || input>limits.maximumBitmapInputBytes)
+                return {DocumentHistoryCode::LimitExceeded};
+            std::size_t bytes=sizeof(Entry)+sizeof(Scene3DRasterChange)+label.size();
+            detail::AssetHistorySnapshot before,after;
+            auto code=detail::AssetHistorySnapshot::capture(beforeAsset,rasterAllowance(bytes),before);
+            if (code==detail::AssetHistorySnapshot::Code::BudgetExceeded) return {DocumentHistoryCode::BudgetExceeded};
+            if (code!=detail::AssetHistorySnapshot::Code::None) return {DocumentHistoryCode::InvalidArgument};
+            if (before.matches(afterAsset)) return {};
+            if (!addSize(bytes,before.bytes())) return {DocumentHistoryCode::BudgetExceeded};
+            code=detail::AssetHistorySnapshot::capture(afterAsset,rasterAllowance(bytes),after);
+            if (code==detail::AssetHistorySnapshot::Code::BudgetExceeded) return {DocumentHistoryCode::BudgetExceeded};
+            if (code!=detail::AssetHistorySnapshot::Code::None) return {DocumentHistoryCode::InvalidArgument};
+            if (!addSize(bytes,after.bytes()) || !canAdmit(bytes)) return {DocumentHistoryCode::BudgetExceeded};
+            undo.reserve(undo.size()+1);
+            auto entry=std::make_unique<Entry>(); entry->label=label; entry->bytes=bytes;
+            entry->change.emplace<std::unique_ptr<Scene3DRasterChange>>(std::make_unique<Scene3DRasterChange>(
+                Scene3DRasterChange{std::move(before),std::move(after)}));
+            const auto applied=applyScene3DRaster(*std::get<std::unique_ptr<Scene3DRasterChange>>(entry->change),true);
+            if (applied!=DocumentHistoryCode::None) return {applied};
+            return publish(std::move(entry));
+        } catch (const std::bad_alloc &) { return {DocumentHistoryCode::LimitExceeded}; }
+          catch (...) { return {DocumentHistoryCode::EditRejected}; }
+    }
+
+    // Restore all channel/preview values through the same validated document
+    // transaction. Exact source matching also protects shared raster assets
+    // from unrelated changes outside this history coordinator.
+    DocumentHistoryCode applyColorRasters(const ColorRasterChange &change,bool forward) {
+        const auto *d=document();
+        if (!d) return DocumentHistoryCode::NotBound;
+        const auto &expected=forward ? change.beforeEncoding : change.afterEncoding;
+        const auto &target=forward ? change.afterEncoding : change.beforeEncoding;
+        if (d->colorEncoding!=expected) return DocumentHistoryCode::Conflict;
+        std::vector<RasterAsset> replacements; replacements.reserve(change.rasters.size());
+        for (const auto &pair:change.rasters) {
+            const auto &source=forward ? pair.before : pair.after;
+            const auto &next=forward ? pair.after : pair.before;
+            const auto *current=findAsset(*d,std::string(source.id()));
+            if (!current || !source.matches(*current)) return DocumentHistoryCode::Conflict;
+            auto restored=next.restore(); auto *raster=std::get_if<RasterAsset>(&restored);
+            if (!raster) return DocumentHistoryCode::InvalidArgument;
+            replacements.push_back(std::move(*raster));
+        }
+        DocumentEditor editor;
+        const auto bound=file ? editor.bind(*file) : editor.bind(*memory);
+        if (!bound.ok()) return layerFailure(bound,file);
+        const auto result=editor.replaceColorRasters(target,std::move(replacements),d->authorship.revision());
+        if (!result.ok()) return layerFailure(result,file);
+        return result.changed ? DocumentHistoryCode::None : DocumentHistoryCode::Conflict;
+    }
+
+    DocumentHistoryResult colorRasters(std::optional<DocumentColorEncoding> encoding,
+                                       std::vector<RasterAsset> rasters,
+                                       std::uint64_t sourceRevision,std::string_view label) {
+        if (busy) return {DocumentHistoryCode::Reentrant};
+        busy=true; struct Guard { bool &b; ~Guard(){b=false;} } guard{busy};
+        if (const auto state=current(); state!=DocumentHistoryCode::None) return {state};
+        if (preview) return {DocumentHistoryCode::PreviewActive};
+        try {
+            const auto *d=document();
+            if (!d || d->authorship.revision()!=sourceRevision) return {DocumentHistoryCode::Conflict};
+            auto change=std::make_unique<ColorRasterChange>();
+            change->beforeEncoding=d->colorEncoding; change->afterEncoding=std::move(encoding);
+            const bool encodingChanged=change->beforeEncoding!=change->afterEncoding;
+            bool changed=encodingChanged;
+            std::size_t bytes=sizeof(Entry)+sizeof(ColorRasterChange),input=0;
+            if (!addSize(bytes,label.size())) return {DocumentHistoryCode::BudgetExceeded};
+            for (const auto *value:{&change->beforeEncoding,&change->afterEncoding}) if (*value) {
+                for (const auto *profile:{&(*value)->working,&(*value)->preview})
+                    if (!addSize(bytes,profile->id.size()) || !addSize(bytes,profile->bytes.size()))
+                        return {DocumentHistoryCode::BudgetExceeded};
+                if (!addElements(bytes,(*value)->channels.size(),sizeof(DocumentColorChannel)))
+                    return {DocumentHistoryCode::BudgetExceeded};
+                for (const auto &ink:(*value)->channels)
+                    if (!addSize(bytes,ink.name.size()) ||
+                        !addElements(bytes,ink.curve.size(),sizeof(DocumentInkCurvePoint)))
+                        return {DocumentHistoryCode::BudgetExceeded};
+            }
+            std::unordered_set<std::string> ids; ids.reserve(rasters.size());
+            change->rasters.reserve(rasters.size());
+            for (auto &replacement:rasters) {
+                if (!ids.insert(replacement.id).second) return {DocumentHistoryCode::InvalidArgument};
+                const auto *old=findAsset(*d,replacement.id);
+                if (!old || !std::holds_alternative<RasterAsset>(*old)) return {DocumentHistoryCode::InvalidArgument};
+                Asset next=std::move(replacement);
+                if (!bitmapInputSize(*old,input) || !bitmapInputSize(next,input) || input>limits.maximumBitmapInputBytes)
+                    return {DocumentHistoryCode::LimitExceeded};
+                ColorRasterChange::Pair pair;
+                auto code=detail::AssetHistorySnapshot::capture(*old,rasterAllowance(bytes),pair.before);
+                if (code==detail::AssetHistorySnapshot::Code::BudgetExceeded) return {DocumentHistoryCode::BudgetExceeded};
+                if (code!=detail::AssetHistorySnapshot::Code::None) return {DocumentHistoryCode::InvalidArgument};
+                changed=changed || !pair.before.matches(next);
+                if (!addSize(bytes,pair.before.bytes())) return {DocumentHistoryCode::BudgetExceeded};
+                code=detail::AssetHistorySnapshot::capture(next,rasterAllowance(bytes),pair.after);
+                if (code==detail::AssetHistorySnapshot::Code::BudgetExceeded) return {DocumentHistoryCode::BudgetExceeded};
+                if (code!=detail::AssetHistorySnapshot::Code::None || !addSize(bytes,pair.after.bytes()))
+                    return {DocumentHistoryCode::BudgetExceeded};
+                change->rasters.push_back(std::move(pair));
+            }
+            if (!changed) {
+                // Ask the file-bound editor to check its external writer token
+                // even for a no-op, without disturbing the redo branch.
+                if (file) {
+                    DocumentEditor editor(*file);
+                    std::vector<RasterAsset> same; same.reserve(change->rasters.size());
+                    for (const auto &pair:change->rasters) {
+                        auto restored=pair.after.restore();
+                        same.push_back(std::move(std::get<RasterAsset>(restored)));
+                    }
+                    const auto result=editor.replaceColorRasters(change->afterEncoding,std::move(same),sourceRevision);
+                    if (!result.ok()) return {layerFailure(result,file)};
+                }
+                return {};
+            }
+            if (!canAdmit(bytes)) return {DocumentHistoryCode::BudgetExceeded};
+            undo.reserve(undo.size()+1);
+            auto entry=std::make_unique<Entry>(); entry->label=label; entry->bytes=bytes;
+            entry->change.emplace<std::unique_ptr<ColorRasterChange>>(std::move(change));
+            const auto result=applyColorRasters(*std::get<std::unique_ptr<ColorRasterChange>>(entry->change),true);
+            if (result!=DocumentHistoryCode::None) return {result};
+            return publish(std::move(entry));
+        } catch (const std::bad_alloc &) { return {DocumentHistoryCode::LimitExceeded}; }
+          catch (...) { return {DocumentHistoryCode::EditRejected}; }
+    }
+
     // Match only the frame/key values relevant to structural history, without
     // assuming equality operators on the public aggregate types.
     static bool sameFrames(const std::vector<Frame> &a,const std::vector<Frame> &b) noexcept {
@@ -1586,6 +2325,23 @@ public:
                 if (hasLayerLock(d->relations.locks.effective(*d,id),LayerLock::Structure))
                     return {DocumentHistoryCode::EditRejected};
             }
+            if (plan.visibleMerge) {
+                if (plan.flatten || !plan.outputRegion || d->canvasMode!=CanvasMode::Finite ||
+                    !d->artboards.empty() || d->colorEncoding) return {DocumentHistoryCode::InvalidArgument};
+                for (const auto &layer:d->layers) {
+                    const auto &p=layerProperties(layer);
+                    bool visible=layerRole(layer)==LayerRole::Artwork && p.visible;
+                    auto group=d->relations.groups.groupOf(p.id);std::size_t depth=0;
+                    while (!group.empty()) {
+                        if (++depth>d->relations.groups.groups().size()) return {DocumentHistoryCode::InvalidArgument};
+                        const auto *parent=d->relations.groups.find(group);
+                        if (!parent) return {DocumentHistoryCode::InvalidArgument};
+                        visible=visible && parent->visible;group=parent->parentId;
+                    }
+                    if (visible!=removed.contains(p.id)) return {DocumentHistoryCode::InvalidArgument};
+                }
+            } else if (plan.outputRegion && (plan.flatten || d->canvasMode!=CanvasMode::Finite ||
+                       !d->artboards.empty() || d->colorEncoding)) return {DocumentHistoryCode::InvalidArgument};
             if (plan.flatten && removed.size()!=d->layers.size()) return {DocumentHistoryCode::InvalidArgument};
             if (plan.flatten) for (const auto &lock:d->relations.locks.groups())
                 if (hasLayerLock(lock.flags,LayerLock::Structure)) return {DocumentHistoryCode::EditRejected};
@@ -1611,25 +2367,40 @@ public:
             if (!sameFrames(oldFrames,afterFrames)) return {DocumentHistoryCode::InvalidArgument};
             auto relations=d->relations;
             std::string group;
-            if (!plan.flatten && !plan.removedLayers.empty())
+            if (!plan.flatten && !plan.visibleMerge && !plan.removedLayers.empty())
                 group=relations.groups.groupOf(plan.removedLayers.front());
             for (const auto &id:plan.removedLayers) relations.removeLayer(id);
-            if (plan.flatten) { SelectionLayerRelations stripped; stripped.selections=relations.selections; relations=std::move(stripped); }
+            if (plan.flatten) {
+                SelectionLayerRelations stripped;stripped.selections=relations.selections;
+                for (const auto &guide:relations.guides)
+                    if (guide.artboardId.empty()) stripped.guides.push_back(guide);
+                relations=std::move(stripped);
+            }
             else if (!group.empty() && !relations.groups.assign(plan.resultLayerId,group)) return {DocumentHistoryCode::InvalidArgument};
             if (relations!=plan.relations) return {DocumentHistoryCode::InvalidArgument};
             std::unordered_set<std::string_view> newIds;
             std::size_t inputBytes=0;
+            const auto outputExtent=plan.outputRegion ? plan.outputRegion->extent : d->extent;
+            if (outputExtent.width<=0 || outputExtent.height<=0) return {DocumentHistoryCode::InvalidArgument};
             for (const auto &asset:plan.addedAssets) {
                 const auto *raster=std::get_if<RasterAsset>(&asset);
                 if (!raster || raster->id.empty() || findAsset(*d,raster->id) || findAudioAsset(*d,raster->id) ||
-                    !newIds.insert(raster->id).second || raster->pixels.width!=d->extent.width || raster->pixels.height!=d->extent.height ||
-                    raster->pixels.pixels.size()!=std::uint64_t(d->extent.width)*d->extent.height || !bitmapInputSize(asset,inputBytes))
+                    !newIds.insert(raster->id).second || raster->pixels.width!=outputExtent.width || raster->pixels.height!=outputExtent.height ||
+                    raster->pixels.pixels.size()!=std::uint64_t(outputExtent.width)*outputExtent.height || !bitmapInputSize(asset,inputBytes))
                     return {DocumentHistoryCode::InvalidArgument};
             }
             const auto resultPosition=std::find_if(plan.layers.begin(),plan.layers.end(),[&](const Layer &layer) {
                 return layerProperties(layer).id==plan.resultLayerId;
             });
             const auto *resultLayer=&*resultPosition;
+            if (plan.outputRegion) {
+                const auto &p=layerProperties(*resultLayer);const auto &t=p.transform;const auto &region=*plan.outputRegion;
+                if (p.artboardId || t.m11!=1 || t.m12!=0 || t.m21!=0 || t.m22!=1 ||
+                    t.translationX!=region.origin.x || t.translationY!=region.origin.y ||
+                    std::int64_t(region.origin.x)+region.extent.width>std::numeric_limits<std::int32_t>::max() ||
+                    std::int64_t(region.origin.y)+region.extent.height>std::numeric_limits<std::int32_t>::max())
+                    return {DocumentHistoryCode::InvalidArgument};
+            }
             std::unordered_set<std::string_view> referenced;
             if (const auto *source=staticLayerSource(*resultLayer)) referenced.insert(source->assetId);
             else for (const auto &frame:plan.frames) for (const auto &key:frame.keyframes)
@@ -1685,6 +2456,99 @@ public:
           catch (...) { return {DocumentHistoryCode::EditRejected}; }
     }
 
+    // The detached planner and materializer never write to this history. All
+    // owned before/after values and guards are admitted before publication.
+    DocumentHistoryResult appearanceBake(AppearanceBakeResult baked,std::string prefix,std::string_view label) {
+        if (busy) return {DocumentHistoryCode::Reentrant};
+        busy=true;struct Guard {bool &value;~Guard(){value=false;}} guard{busy};
+        if (const auto state=current();state!=DocumentHistoryCode::None) return {state};
+        if (preview) return {DocumentHistoryCode::PreviewActive};
+        try {
+            const auto *d=document();
+            if (!baked.ok()) return {DocumentHistoryCode::EditRejected};
+            if (baked.sourceRevision!=d->authorship.revision()) return {DocumentHistoryCode::Conflict};
+            if (baked.layers.empty()) return {};
+            std::unordered_set<std::string> affected,dependencies;
+            for (const auto &entry:baked.layers) affected.insert(entry.layerId);
+            for (const auto &layer:d->layers) if (affected.contains(layerProperties(layer).id)) {
+                if (const auto *source=staticLayerSource(layer)) dependencies.insert(source->assetId);
+                const auto &a=layerProperties(layer).appearance;
+                for (const auto *mask:{&a.rasterMask,&a.vectorMask,&a.filterMask}) if (*mask) dependencies.insert((*mask)->assetId);
+                for (const auto &mask:a.maskStack) dependencies.insert(mask.mask.assetId);
+                if (const auto *video=std::get_if<VideoLayer>(&layer))
+                    for (const auto &frame:video->playback.editedFrames) dependencies.insert(frame.assetId);
+                if (const auto *dynamic=std::get_if<DynamicBitmapLayer>(&layer)) {
+                    for (const auto &frame:dynamic->originalFrames) dependencies.insert(frame.assetId);
+                    if (dynamic->sourceFootage) for (const auto &id:dynamic->sourceFootage->frames) dependencies.insert(id);
+                }
+            }
+            for (const auto &frame:d->frames) for (const auto &key:frame.keyframes)
+                if (affected.contains(key.layerId)) dependencies.insert(key.assetId);
+            for (const auto &asset:d->assets) if (dependencies.contains(assetId(asset)))
+                if (const auto *fill=std::get_if<FillLayerContent>(&asset);fill && !fill->patternAssetId.empty())
+                    dependencies.insert(fill->patternAssetId);
+            auto plan=AppearanceBakeMaterializer{}.execute(*d,std::move(baked),std::move(prefix));
+            if (!plan.ok()) return {DocumentHistoryCode::EditRejected};
+            if (plan.sourceRevision!=d->authorship.revision()) return {DocumentHistoryCode::Conflict};
+            auto change=std::make_unique<LayerTransactionChange>();
+            change->beforeLayers=d->layers;change->afterLayers=std::move(plan.layers);
+            change->beforeFrames=d->frames;change->afterFrames=std::move(plan.frames);
+            change->beforeArtboards=d->artboards;change->afterArtboards=d->artboards;
+            change->beforeRelations=d->relations;change->afterRelations=d->relations;
+            std::size_t bytes=sizeof(Entry)+sizeof(LayerTransactionChange),input=0;
+            if (!addSize(bytes,label.size()) || !addElements(bytes,d->layers.size(),sizeof(Layer)) ||
+                !addElements(bytes,change->afterLayers.size(),sizeof(Layer)) || !frameBytes(bytes,change->beforeFrames) ||
+                !frameBytes(bytes,change->afterFrames) || !artboardBytes(bytes,change->beforeArtboards) ||
+                !artboardBytes(bytes,change->afterArtboards) || !relationsSize(bytes,change->beforeRelations) ||
+                !relationsSize(bytes,change->afterRelations)) return {DocumentHistoryCode::BudgetExceeded};
+            const std::vector<KeyframePlacement> keys;
+            for (const auto *layers:std::array<const std::vector<Layer> *,2>{&change->beforeLayers,&change->afterLayers})
+                for (const auto &layer:*layers) if (!layerStructureSize(bytes,layer,keys)) return {DocumentHistoryCode::BudgetExceeded};
+            const std::unordered_set<std::string> removed(plan.removedAssets.begin(),plan.removedAssets.end());
+            for (std::size_t i=0;i<d->assets.size();++i) {
+                const auto &asset=d->assets[i];const auto &id=assetId(asset);change->beforeAssets.push_back(id);
+                if (removed.contains(id)) {
+                    if (!bitmapInputSize(asset,input)) return {DocumentHistoryCode::LimitExceeded};
+                    auto encoded=detail::encodeHistoryAsset(asset);
+                    if (!addSize(bytes,sizeof(LayerTransactionAsset)) || !addSize(bytes,id.size()) || !addSize(bytes,encoded.size()))
+                        return {DocumentHistoryCode::BudgetExceeded};
+                    change->removed.push_back({id,i,std::move(encoded)});
+                } else {
+                    change->afterAssets.push_back(id);
+                    if (dependencies.contains(id)) {
+                        detail::AssetHistorySnapshot snapshot;
+                        const auto code=detail::AssetHistorySnapshot::capture(asset,rasterAllowance(bytes),snapshot);
+                        if (code==detail::AssetHistorySnapshot::Code::BudgetExceeded) return {DocumentHistoryCode::BudgetExceeded};
+                        if (code!=detail::AssetHistorySnapshot::Code::None || !addSize(bytes,snapshot.bytes()))
+                            return {DocumentHistoryCode::InvalidArgument};
+                        change->guards.push_back(std::move(snapshot));
+                    }
+                }
+            }
+            for (auto &raster:plan.addedAssets) {
+                Asset asset{std::move(raster)};const auto &id=assetId(asset);
+                if (!bitmapInputSize(asset,input)) return {DocumentHistoryCode::LimitExceeded};
+                auto encoded=detail::encodeHistoryAsset(asset);
+                if (!addSize(bytes,sizeof(LayerTransactionAsset)) || !addSize(bytes,id.size()) || !addSize(bytes,encoded.size()))
+                    return {DocumentHistoryCode::BudgetExceeded};
+                change->added.push_back({id,change->afterAssets.size(),std::move(encoded)});change->afterAssets.push_back(id);
+            }
+            for (const auto *list:std::array<const std::vector<std::string> *,2>{&change->beforeAssets,&change->afterAssets}) {
+                if (!addElements(bytes,list->size(),sizeof(std::string))) return {DocumentHistoryCode::BudgetExceeded};
+                for (const auto &id:*list) if (!addSize(bytes,id.size())) return {DocumentHistoryCode::BudgetExceeded};
+            }
+            if (input>limits.maximumBitmapInputBytes) return {DocumentHistoryCode::LimitExceeded};
+            if (!canAdmit(bytes)) return {DocumentHistoryCode::BudgetExceeded};
+            undo.reserve(undo.size()+1);
+            auto entry=std::make_unique<Entry>();entry->label=label;entry->bytes=bytes;
+            entry->change.emplace<std::unique_ptr<LayerTransactionChange>>(std::move(change));
+            const auto code=applyLayerTransactionChange(*std::get<std::unique_ptr<LayerTransactionChange>>(entry->change),true);
+            if (code!=DocumentHistoryCode::None) return {code};
+            return publish(std::move(entry));
+        } catch (const std::bad_alloc &) {return {DocumentHistoryCode::LimitExceeded};}
+          catch (...) {return {DocumentHistoryCode::EditRejected};}
+    }
+
     // One reversible structural change owns the new raster and the exact
     // before/after exposure table. The source asset is never modified, so
     // other layers and held frames cannot observe the selected frame's edit.
@@ -1704,7 +2568,9 @@ public:
                 !std::holds_alternative<DynamicBitmapLayer>(sourceLayer)) return {DocumentHistoryCode::InvalidArgument};
             const auto *resolved=resolveAssetAt(*d,sourceLayer,frame);
             const auto *original=resolved ? std::get_if<RasterAsset>(resolved) : nullptr;
-            if (!original || content.id.empty() || findAsset(*d,content.id) || findAudioAsset(*d,content.id) ||
+            if (!original || original->scene3D || original->nativeColor || original->nativeMask || original->textSource ||
+                content.scene3D || content.nativeColor || content.nativeMask || content.textSource ||
+                content.id.empty() || findAsset(*d,content.id) || findAudioAsset(*d,content.id) ||
                 content.pixels.width!=original->pixels.width || content.pixels.height!=original->pixels.height ||
                 content.pixels.width<=0 || content.pixels.height<=0 ||
                 std::uint64_t(content.pixels.width)*content.pixels.height!=content.pixels.pixels.size())
@@ -2483,6 +3349,73 @@ public:
         } catch (...) { memory->timeline=oldTimeline; throw; }
         guard.published=true; return DocumentHistoryCode::None;
     }
+    DocumentHistoryCode applyDynamicVideoFrames(const DynamicVideoFrameChange &change,bool forward) {
+        const auto &expected=forward ? change.before : change.after;
+        const auto &next=forward ? change.after : change.before;
+        DocumentHistoryCode failure=DocumentHistoryCode::None;
+        const auto mutate=[&](Document &target) {
+            const auto *layer=findDynamicBitmapLayer(target,change.layerId);
+            if (!layer || layer->properties.frameRange!=change.range || layer->originalFrames!=change.originals ||
+                layer->sourceFootage!=change.footage ||
+                !sameTimeline(target.timeline,change.timeline) || !sameKeys(target,change.layerId,expected)) {
+                failure=DocumentHistoryCode::Conflict;return false;
+            }
+            if (target.relations.locks.effective(target,change.layerId)!=LayerLock::None) {
+                failure=DocumentHistoryCode::EditRejected;return false;
+            }
+            DocumentEditor editor(target);const auto applied=editor.setKeyframedSource(change.layerId,next);
+            if (!applied.ok() || !applied.changed) {failure=DocumentHistoryCode::EditRejected;return false;}
+            target.formatVersion.minor=CurrentFormatMinor;
+            recordDocumentChange(target);return true;
+        };
+        if (file) {
+            const auto result=file->edit(mutate);
+            if (!result.ok()) return failure!=DocumentHistoryCode::None ? failure : fileFailure(file);
+            return result.changed ? DocumentHistoryCode::None : DocumentHistoryCode::Conflict;
+        }
+        StructureGuard guard(*memory,true);
+        if (!mutate(*memory)) return failure;
+        guard.published=true;return DocumentHistoryCode::None;
+    }
+    DocumentHistoryResult dynamicVideoFrames(std::string_view id,std::vector<KeyframePlacement> next,std::string_view label) {
+        if (busy) return {DocumentHistoryCode::Reentrant};
+        busy=true;struct Guard {bool &value;~Guard(){value=false;}} guard{busy};
+        if (const auto state=current();state!=DocumentHistoryCode::None) return {state};
+        if (preview) return {DocumentHistoryCode::PreviewActive};
+        try {
+            const auto *d=document();const std::string layerId(id);
+            const auto *layer=d ? findDynamicBitmapLayer(*d,layerId) : nullptr;
+            if (!layer || layer->originalFrames.empty() || !layer->properties.frameRange) return {DocumentHistoryCode::InvalidArgument};
+            if (d->relations.locks.effective(*d,layerId)!=LayerLock::None) return {DocumentHistoryCode::EditRejected};
+            std::ranges::sort(next,{},&KeyframePlacement::frame);
+            if (sameKeys(*d,layerId,next)) return {DocumentHistoryCode::None};
+            auto change=std::make_unique<DynamicVideoFrameChange>();
+            change->layerId=layerId;change->timeline=d->timeline;change->range=layer->properties.frameRange;
+            change->originals=layer->originalFrames;change->footage=layer->sourceFootage;change->after=std::move(next);
+            for (const auto &owner:d->frames) for (const auto &key:owner.keyframes)
+                if (key.layerId==layerId) change->before.push_back({owner.index,key.assetId});
+            std::size_t bytes=sizeof(Entry)+sizeof(DynamicVideoFrameChange);
+            if (!addSize(bytes,label.size()) || !addSize(bytes,layerId.size()) ||
+                !addElements(bytes,change->before.size(),sizeof(KeyframePlacement)) ||
+                !addElements(bytes,change->after.size(),sizeof(KeyframePlacement)) ||
+                !addElements(bytes,change->originals.size(),sizeof(DynamicVideoOriginal))) return {DocumentHistoryCode::BudgetExceeded};
+            for (const auto &key:change->before) if (!addSize(bytes,key.assetId.size())) return {DocumentHistoryCode::BudgetExceeded};
+            for (const auto &key:change->after) if (!addSize(bytes,key.assetId.size())) return {DocumentHistoryCode::BudgetExceeded};
+            for (const auto &key:change->originals) if (!addSize(bytes,key.assetId.size())) return {DocumentHistoryCode::BudgetExceeded};
+            if (change->footage) {
+                if (!addElements(bytes,change->footage->frames.size(),sizeof(std::string))) return {DocumentHistoryCode::BudgetExceeded};
+                for (const auto &id:change->footage->frames) if (!addSize(bytes,id.size())) return {DocumentHistoryCode::BudgetExceeded};
+            }
+            if (!canAdmit(bytes)) return {DocumentHistoryCode::BudgetExceeded};
+            undo.reserve(undo.size()+1);
+            auto entry=std::make_unique<Entry>();entry->label=label;entry->bytes=bytes;
+            entry->change.emplace<std::unique_ptr<DynamicVideoFrameChange>>(std::move(change));
+            const auto code=applyDynamicVideoFrames(*std::get<std::unique_ptr<DynamicVideoFrameChange>>(entry->change),true);
+            if (code!=DocumentHistoryCode::None) return {code};
+            return publish(std::move(entry));
+        } catch (const std::bad_alloc &) {return {DocumentHistoryCode::LimitExceeded};}
+          catch (...) {return {DocumentHistoryCode::EditRejected};}
+    }
     DocumentHistoryResult videoFrames(const VideoSourceFrameEditPlan &plan,std::string_view label) {
         if (busy) return {DocumentHistoryCode::Reentrant};
         busy=true; struct Guard { bool &b; ~Guard(){b=false;} } guard{busy};
@@ -2515,8 +3448,15 @@ public:
             if (!addSize(bytes,label.size()) || !addSize(bytes,plan.layerId.size()) ||
                 !addSize(bytes,plan.sourceAssetId.size()) ||
                 !addElements(bytes,plan.sourcePlayback.frameMap.size(),sizeof(std::optional<FrameIndex>)) ||
-                !addElements(bytes,plan.frames.size(),sizeof(std::optional<FrameIndex>)) || !canAdmit(bytes))
+                !addElements(bytes,plan.frames.size(),sizeof(std::optional<FrameIndex>)) ||
+                !addElements(bytes,plan.sourcePlayback.editedFrames.size(),sizeof(VideoFrameOverride)) ||
+                !addElements(bytes,plan.editedFrames.size(),sizeof(VideoFrameOverride)))
                 return {DocumentHistoryCode::BudgetExceeded};
+            for (const auto &entry:plan.sourcePlayback.editedFrames)
+                if (!addSize(bytes,entry.assetId.size())) return {DocumentHistoryCode::BudgetExceeded};
+            for (const auto &entry:plan.editedFrames)
+                if (!addSize(bytes,entry.assetId.size())) return {DocumentHistoryCode::BudgetExceeded};
+            if (!canAdmit(bytes)) return {DocumentHistoryCode::BudgetExceeded};
             auto change=std::make_unique<VideoFrameChange>();
             change->layerId=plan.layerId; change->sourceAssetId=plan.sourceAssetId;
             change->sourceFrameRate=plan.sourceFrameRate; change->sourceFrameCount=plan.sourceFrameCount;
@@ -2525,6 +3465,7 @@ public:
             change->beforeRange=plan.sourceRange; change->afterRange=plan.range;
             change->beforePlayback=plan.sourcePlayback; change->afterPlayback=plan.sourcePlayback;
             change->afterPlayback.frameMap=plan.frames;
+            change->afterPlayback.editedFrames=plan.editedFrames;
             undo.reserve(undo.size()+1);
             auto entry=std::make_unique<Entry>(); entry->label=label; entry->bytes=bytes;
             entry->change.emplace<std::unique_ptr<VideoFrameChange>>(std::move(change));
@@ -2533,6 +3474,47 @@ public:
             return publish(std::move(entry));
         } catch (const std::bad_alloc &) { return {DocumentHistoryCode::LimitExceeded}; }
           catch (...) { return {DocumentHistoryCode::EditRejected}; }
+    }
+
+    DocumentHistoryResult videoPlayback(std::string_view id,VideoPlayback playback,std::string_view label) {
+        if (busy) return {DocumentHistoryCode::Reentrant};
+        busy=true;struct Guard {bool &value;~Guard(){value=false;}} guard{busy};
+        if (const auto state=current();state!=DocumentHistoryCode::None) return {state};
+        if (preview) return {DocumentHistoryCode::PreviewActive};
+        try {
+            const auto *d=document();const std::string layerId(id);
+            const auto *layer=d ? findVideoLayer(*d,layerId) : nullptr;
+            const auto *source=layer ? std::get_if<StaticSource>(&layer->source) : nullptr;
+            const auto *asset=source ? findVideoAsset(*d,source->assetId) : nullptr;
+            if (!layer || !source || !asset) return {DocumentHistoryCode::InvalidArgument};
+            if (d->relations.locks.effective(*d,layerId)!=LayerLock::None) return {DocumentHistoryCode::EditRejected};
+            if (layer->playback==playback) return {DocumentHistoryCode::None};
+            std::size_t bytes=sizeof(Entry)+sizeof(VideoFrameChange);
+            if (!addSize(bytes,label.size()) || !addSize(bytes,layerId.size()) || !addSize(bytes,source->assetId.size()) ||
+                !addElements(bytes,layer->playback.frameMap.size(),sizeof(std::optional<FrameIndex>)) ||
+                !addElements(bytes,playback.frameMap.size(),sizeof(std::optional<FrameIndex>)) ||
+                !addElements(bytes,layer->playback.editedFrames.size(),sizeof(VideoFrameOverride)) ||
+                !addElements(bytes,playback.editedFrames.size(),sizeof(VideoFrameOverride)))
+                return {DocumentHistoryCode::BudgetExceeded};
+            for (const auto &entry:layer->playback.editedFrames)
+                if (!addSize(bytes,entry.assetId.size())) return {DocumentHistoryCode::BudgetExceeded};
+            for (const auto &entry:playback.editedFrames)
+                if (!addSize(bytes,entry.assetId.size())) return {DocumentHistoryCode::BudgetExceeded};
+            if (!canAdmit(bytes)) return {DocumentHistoryCode::BudgetExceeded};
+            auto change=std::make_unique<VideoFrameChange>();
+            change->layerId=layerId;change->sourceAssetId=source->assetId;
+            change->sourceFrameRate=asset->frameRate;change->sourceFrameCount=asset->frames.size();
+            change->beforeTimeline=change->afterTimeline=d->timeline;
+            change->beforeRange=change->afterRange=layer->properties.frameRange;
+            change->beforePlayback=layer->playback;change->afterPlayback=std::move(playback);
+            undo.reserve(undo.size()+1);
+            auto entry=std::make_unique<Entry>();entry->label=label;entry->bytes=bytes;
+            entry->change.emplace<std::unique_ptr<VideoFrameChange>>(std::move(change));
+            const auto code=applyVideoFrames(*std::get<std::unique_ptr<VideoFrameChange>>(entry->change),true);
+            if (code!=DocumentHistoryCode::None) return {code};
+            return publish(std::move(entry));
+        } catch (const std::bad_alloc &) {return {DocumentHistoryCode::LimitExceeded};}
+          catch (...) {return {DocumentHistoryCode::EditRejected};}
     }
 
     DocumentHistoryCode applyTimeline(const TimelineChange &change,bool forward,bool initialEdit,bool allowNoOp=false) {
@@ -2603,6 +3585,9 @@ public:
         const bool finite=asset && std::holds_alternative<RasterAsset>(*asset);
         const bool chunked=asset && std::holds_alternative<ChunkedRasterAsset>(*asset);
         if (!finite && !chunked) return DocumentHistoryCode::InvalidArgument;
+        if (finite && (std::get<RasterAsset>(*asset).scene3D || std::get<RasterAsset>(*asset).nativeColor ||
+                       std::get<RasterAsset>(*asset).nativeMask || std::get<RasterAsset>(*asset).textSource))
+            return DocumentHistoryCode::EditRejected;
         overhead=sizeof(Entry);
         if (!addSize(overhead,finite?sizeof(BitmapEditor):sizeof(ChunkedBitmapEditor)) ||
             !addSize(overhead,id.size()) || !addSize(overhead,label.size()))
@@ -2849,18 +3834,36 @@ public:
                 code=applyProcedural(**procedural,forward);
             else if (auto *batch=std::get_if<std::unique_ptr<LayerBatchChange>>(&entry.change))
                 code=applyLayerBatch(**batch,forward);
+            else if (auto *arrangement=std::get_if<std::unique_ptr<LayerArrangementChange>>(&entry.change))
+                code=applyArrangement(**arrangement,forward);
             else if (auto *transaction=std::get_if<std::unique_ptr<LayerTransactionChange>>(&entry.change))
                 code=applyLayerTransactionChange(**transaction,forward);
             else if (auto *vector=std::get_if<std::unique_ptr<VectorAssetChange>>(&entry.change))
                 code=applyVectorAsset(**vector,forward);
+            else if (auto *scene=std::get_if<std::unique_ptr<Scene3DRasterChange>>(&entry.change))
+                code=applyScene3DRaster(**scene,forward);
+            else if (auto *color=std::get_if<std::unique_ptr<ColorRasterChange>>(&entry.change))
+                code=applyColorRasters(**color,forward);
             else if (auto *canvas=std::get_if<std::unique_ptr<CanvasGeometryChange>>(&entry.change))
                 code=applyCanvasGeometryChange(**canvas,forward);
             else if (auto *aspect=std::get_if<PixelAspectChange>(&entry.change))
                 code=applyPixelAspect(*aspect,forward);
+            else if (auto *resolution=std::get_if<PhysicalResolutionChange>(&entry.change))
+                code=applyPhysicalResolution(*resolution,forward);
+            else if (auto *scale=std::get_if<MeasurementScaleChange>(&entry.change))
+                code=applyMeasurementScale(*scale,forward);
+            else if (auto *notes=std::get_if<std::unique_ptr<DocumentNotesChange>>(&entry.change))
+                code=applyDocumentNotes(**notes,forward);
+            else if (auto *counts=std::get_if<std::unique_ptr<DocumentCountsChange>>(&entry.change))
+                code=applyDocumentCounts(**counts,forward);
+            else if (auto *path=std::get_if<WorkPathChange>(&entry.change))
+                code=applyWorkPath(*path,forward);
             else if (auto *sequence=std::get_if<std::unique_ptr<SequenceProjectChange>>(&entry.change))
                 code=applySequenceProject(**sequence,forward);
             else if (auto *video=std::get_if<std::unique_ptr<VideoFrameChange>>(&entry.change))
                 code=applyVideoFrames(**video,forward);
+            else if (auto *video=std::get_if<std::unique_ptr<DynamicVideoFrameChange>>(&entry.change))
+                code=applyDynamicVideoFrames(**video,forward);
             else code=DocumentHistoryCode::EditRejected;
             if (code!=DocumentHistoryCode::None) return {code};
             const auto bytes=entry.bytes;
@@ -2993,15 +3996,36 @@ DocumentHistoryResult DocumentHistory::moveLayer(std::string_view id,std::size_t
 DocumentHistoryResult DocumentHistory::applyLayerOrder(std::span<const std::string> order,std::string_view label) {
     return m_impl->layerOrder(order,label);
 }
+DocumentHistoryResult DocumentHistory::applyLayerArrangement(LayerArrangementResult plan,std::string_view label) {
+    return m_impl->arrangement(std::move(plan),label);
+}
 DocumentHistoryResult DocumentHistory::translateLayers(std::span<const LayerOffset> offsets,std::string_view label) {
     return m_impl->translate(offsets,label);
 }
 DocumentHistoryResult DocumentHistory::applyLayerTransaction(LayerTransactionPlan plan,std::string_view label) {
     return m_impl->layerTransaction(std::move(plan),label);
 }
+DocumentHistoryResult DocumentHistory::bakeLayerAppearance(AppearanceBakeKind kind,const AppearanceBakeLimits &limits,
+                                                           std::string prefix,std::string_view label) {
+    if (m_impl->busy) return {DocumentHistoryCode::Reentrant};
+    if (const auto state=m_impl->current();state!=DocumentHistoryCode::None) return {state};
+    if (m_impl->preview) return {DocumentHistoryCode::PreviewActive};
+    auto prepared=AppearanceBake{}.execute(*m_impl->document(),kind,limits);
+    return m_impl->appearanceBake(std::move(prepared),std::move(prefix),label);
+}
+DocumentHistoryResult DocumentHistory::applyAppearanceBake(AppearanceBakeResult prepared,std::string prefix,std::string_view label) {
+    return m_impl->appearanceBake(std::move(prepared),std::move(prefix),label);
+}
 DocumentHistoryResult DocumentHistory::replaceLayerFrameRaster(std::string_view layer,FrameIndex frame,const RasterLayer &expected,RasterAsset content,
                                                                std::uint64_t revision,std::string_view label) {
     return m_impl->layerFrameRaster(layer,frame,expected,std::move(content),revision,label);
+}
+DocumentHistoryResult DocumentHistory::replaceScene3DRaster(RasterAsset content,std::uint64_t revision,std::string_view label) {
+    return m_impl->scene3DRaster(std::move(content),revision,label);
+}
+DocumentHistoryResult DocumentHistory::replaceColorRasters(std::optional<DocumentColorEncoding> encoding,
+    std::vector<RasterAsset> rasters,std::uint64_t revision,std::string_view label) {
+    return m_impl->colorRasters(std::move(encoding),std::move(rasters),revision,label);
 }
 DocumentHistoryResult DocumentHistory::applyCanvasGeometry(const CanvasGeometryPlan &plan,std::string_view label) {
     return m_impl->canvasGeometry(plan,label);
@@ -3012,6 +4036,21 @@ DocumentHistoryResult DocumentHistory::applyCanvasAffine(const CanvasAffinePlan 
 DocumentHistoryResult DocumentHistory::setPixelAspectRatio(DocumentPixelAspectRatio ratio,std::string_view label) {
     return m_impl->pixelAspect(ratio,label);
 }
+DocumentHistoryResult DocumentHistory::setPixelsPerInch(std::optional<double> resolution,std::string_view label) {
+    return m_impl->physicalResolution(resolution,label);
+}
+DocumentHistoryResult DocumentHistory::setMeasurementScale(std::optional<DocumentMeasurementScale> scale,std::string_view label) {
+    return m_impl->measurementScale(std::move(scale),label);
+}
+DocumentHistoryResult DocumentHistory::setDocumentNotes(std::vector<DocumentNote> notes,std::string_view label) {
+    return m_impl->documentNotes(std::move(notes),label);
+}
+DocumentHistoryResult DocumentHistory::setDocumentCountGroups(std::vector<DocumentCountGroup> groups,std::string_view label) {
+    return m_impl->documentCounts(std::move(groups),label);
+}
+DocumentHistoryResult DocumentHistory::setWorkPath(std::optional<std::string> asset,CanvasOrigin origin,std::string_view label) {
+    return m_impl->workPath(std::move(asset),origin,label);
+}
 DocumentHistoryResult DocumentHistory::replaceVectorPath(std::string_view id,std::size_t index,VectorPath path,std::string_view label) {
     return m_impl->vectorPath(id,index,std::move(path),label);
 }
@@ -3020,6 +4059,12 @@ DocumentHistoryResult DocumentHistory::setTimeline(Timeline timeline,std::string
 }
 DocumentHistoryResult DocumentHistory::applyVideoSourceFrames(const VideoSourceFrameEditPlan &plan,std::string_view label) {
     return m_impl->videoFrames(plan,label);
+}
+DocumentHistoryResult DocumentHistory::setDynamicVideoFrames(std::string_view id,std::vector<KeyframePlacement> keys,std::string_view label) {
+    return m_impl->dynamicVideoFrames(id,std::move(keys),label);
+}
+DocumentHistoryResult DocumentHistory::setVideoPlayback(std::string_view id,VideoPlayback playback,std::string_view label) {
+    return m_impl->videoPlayback(id,std::move(playback),label);
 }
 DocumentHistoryResult DocumentHistory::setSelectionLayerRelations(SelectionLayerRelations relations,std::string_view label) {
     return m_impl->relations(std::move(relations),label);

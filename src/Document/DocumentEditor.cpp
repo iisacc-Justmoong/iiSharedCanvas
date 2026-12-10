@@ -5,6 +5,8 @@
 #include "Validation/Validation.h"
 
 #include <algorithm>
+#include <bit>
+#include <cmath>
 #include <optional>
 #include <type_traits>
 #include <utility>
@@ -58,6 +60,31 @@ bool sameRaster(const RasterLayer &first, const RasterLayer &second)
     return first.width == second.width
         && first.height == second.height
         && first.pixels == second.pixels;
+}
+
+// Read the actual alpha rather than its quantized preview when enforcing a
+// transparency lock. Invalid detached input is rejected before any swap.
+std::optional<double> nativeAlpha(const RasterAsset &asset,
+    const std::optional<DocumentColorEncoding> &encoding,std::size_t index) noexcept
+{
+    if (index>=asset.pixels.pixels.size()) return std::nullopt;
+    if (!asset.nativeColor) return double(asset.pixels.pixels[index]>>24)/255.;
+    if (!encoding || !documentColorChannels(*encoding) ||
+        (encoding->depth!=DocumentSampleDepth::U8 && encoding->depth!=DocumentSampleDepth::U16 &&
+         encoding->depth!=DocumentSampleDepth::F32)) return std::nullopt;
+    if (!asset.nativeColor->alpha) return 1.;
+    const unsigned channels=documentColorChannels(*encoding);
+    const unsigned width=encoding->depth==DocumentSampleDepth::U8 ? 1U : encoding->depth==DocumentSampleDepth::U16 ? 2U : 4U;
+    const auto stride=std::size_t(channels+1)*width;
+    if (asset.pixels.pixels.size()>std::numeric_limits<std::size_t>::max()/stride ||
+        asset.nativeColor->samples.size()!=asset.pixels.pixels.size()*stride) return std::nullopt;
+    const auto at=index*stride+std::size_t(channels)*width;const auto &samples=asset.nativeColor->samples;
+    if (width==1) return double(samples[at])/255.;
+    if (width==2) return double(unsigned(samples[at])|(unsigned(samples[at+1])<<8))/65535.;
+    const auto bits=std::uint32_t(samples[at])|(std::uint32_t(samples[at+1])<<8)|
+        (std::uint32_t(samples[at+2])<<16)|(std::uint32_t(samples[at+3])<<24);
+    const auto value=std::bit_cast<float>(bits);
+    return std::isfinite(value) && value>=0 && value<=1 ? std::optional<double>{value} : std::nullopt;
 }
 
 bool sameTransform(const AffineTransform &first,
@@ -328,7 +355,18 @@ DocumentEditResult DocumentEditor::reframeCanvas(CanvasRegion region)
             return reject(DocumentEditCode::InvalidArgument,"layers","reframing dissolve layers is unsupported");
     }
     // Copy only structure, not pixel assets. Swap back if validation fails or throws.
-    auto layers=m_document->layers;auto artboards=m_document->artboards;
+    auto layers=m_document->layers;auto artboards=m_document->artboards;auto notes=m_document->notes;
+    auto countGroups=m_document->countGroups;
+    for (auto &note:notes) {
+        note.x-=x;note.y-=y;
+        if (!std::isfinite(note.x) || !std::isfinite(note.y))
+            return reject(DocumentEditCode::InvalidArgument,"notes","reframed note position is out of range");
+    }
+    for (auto &group:countGroups) for (auto &marker:group.markers) {
+        marker.x-=x;marker.y-=y;
+        if (!std::isfinite(marker.x) || !std::isfinite(marker.y))
+            return reject(DocumentEditCode::InvalidArgument,"countGroups","reframed count position is out of range");
+    }
     for(auto& artboard:artboards) {
         const auto nx=std::int64_t(artboard.region.origin.x)-x,ny=std::int64_t(artboard.region.origin.y)-y;
         if(nx<std::numeric_limits<std::int32_t>::min() || nx>std::numeric_limits<std::int32_t>::max() ||
@@ -351,14 +389,16 @@ DocumentEditResult DocumentEditor::reframeCanvas(CanvasRegion region)
         for(auto& entry:properties.appearance.maskStack)shift(entry.mask);
     }
     const auto oldExtent=m_document->extent;
-    m_document->layers.swap(layers);m_document->artboards.swap(artboards);m_document->extent=region.extent;
+    m_document->layers.swap(layers);m_document->artboards.swap(artboards);m_document->notes.swap(notes);
+    m_document->countGroups.swap(countGroups);
+    m_document->extent=region.extent;
     try {
         if(const auto issue=firstValidationIssue(*m_document)) {
-            m_document->extent=oldExtent;m_document->layers.swap(layers);m_document->artboards.swap(artboards);
+            m_document->extent=oldExtent;m_document->layers.swap(layers);m_document->artboards.swap(artboards);m_document->notes.swap(notes);m_document->countGroups.swap(countGroups);
             return reject(DocumentEditCode::ValidationRejected,issue->path,issue->message);
         }
     } catch(...) {
-        m_document->extent=oldExtent;m_document->layers.swap(layers);m_document->artboards.swap(artboards);throw;
+        m_document->extent=oldExtent;m_document->layers.swap(layers);m_document->artboards.swap(artboards);m_document->notes.swap(notes);m_document->countGroups.swap(countGroups);throw;
     }
     return applied();
 }
@@ -532,12 +572,69 @@ DocumentEditResult DocumentEditor::clearPublicationMetadata()
     return applied();
 }
 
+DocumentEditResult DocumentEditor::setDocumentNotes(std::vector<DocumentNote> notes)
+{
+    if (m_file) return editFile([&](DocumentEditor &editor) { return editor.setDocumentNotes(std::move(notes)); });
+    if (!requireValidDocument()) return m_lastResult;
+    if (m_document->notes==notes) return unchanged();
+    const auto version=m_document->formatVersion;
+    auto author=m_document->authorship;
+    using std::swap;swap(m_document->notes,notes);
+    struct Guard {
+        Document &document;std::vector<DocumentNote> &prior;DocumentAuthorship &author;
+        FormatVersion version;bool published=false;
+        ~Guard() noexcept {if (!published) {using std::swap;swap(document.notes,prior);
+            swap(document.authorship,author);document.formatVersion=version;}}
+    } guard{*m_document,notes,author,version};
+    m_document->formatVersion.minor=CurrentFormatMinor;
+    if (const auto issue=firstValidationIssue(*m_document))
+        return reject(DocumentEditCode::ValidationRejected,issue->path,issue->message);
+    auto result=applied();guard.published=true;return result;
+}
+
+DocumentEditResult DocumentEditor::setDocumentCountGroups(std::vector<DocumentCountGroup> groups)
+{
+    if (m_file) return editFile([&](DocumentEditor &editor) {return editor.setDocumentCountGroups(std::move(groups));});
+    if (!requireValidDocument()) return m_lastResult;
+    if (m_document->countGroups==groups) return unchanged();
+    const auto version=m_document->formatVersion;auto author=m_document->authorship;
+    using std::swap;swap(m_document->countGroups,groups);
+    struct Guard {
+        Document &document;std::vector<DocumentCountGroup> &prior;DocumentAuthorship &author;
+        FormatVersion version;bool published=false;
+        ~Guard() noexcept {if (!published) {using std::swap;swap(document.countGroups,prior);
+            swap(document.authorship,author);document.formatVersion=version;}}
+    } guard{*m_document,groups,author,version};
+    m_document->formatVersion.minor=CurrentFormatMinor;
+    if (const auto issue=firstValidationIssue(*m_document))
+        return reject(DocumentEditCode::ValidationRejected,issue->path,issue->message);
+    auto result=applied();guard.published=true;return result;
+}
+
 DocumentEditResult DocumentEditor::setSelectionLayerRelations(SelectionLayerRelations next)
 {
     if (m_file) return editFile([&](DocumentEditor &editor) { return editor.setSelectionLayerRelations(std::move(next)); });
     if (!requireValidDocument()) return m_lastResult;
     const auto &prior=m_document->relations;
     if (prior==next) return unchanged();
+    // The graph stores canonical sorted edges. Index only endpoints whose
+    // edges changed, once, so lock checks do not rescan the graph for every
+    // locked layer and ancestor group.
+    std::unordered_set<std::string_view> changedLinkNodes;
+    const auto &oldEdges=prior.links.edges(), &newEdges=next.links.edges();
+    const auto less=[](const LayerLink &a,const LayerLink &b) {
+        return a.first<b.first || (a.first==b.first && a.second<b.second);
+    };
+    std::size_t oldIndex=0,newIndex=0;
+    while (oldIndex<oldEdges.size() || newIndex<newEdges.size()) {
+        const LayerLink *changed=nullptr;
+        if (newIndex==newEdges.size() || (oldIndex<oldEdges.size() && less(oldEdges[oldIndex],newEdges[newIndex])))
+            changed=&oldEdges[oldIndex++];
+        else if (oldIndex==oldEdges.size() || less(newEdges[newIndex],oldEdges[oldIndex]))
+            changed=&newEdges[newIndex++];
+        else {++oldIndex;++newIndex;continue;}
+        changedLinkNodes.insert(changed->first);changedLinkNodes.insert(changed->second);
+    }
     // A structural lock protects the whole path and its incident graph edges.
     // Lock changes themselves remain editable so the user can always unlock.
     for (const auto &layer:m_document->layers) {
@@ -549,14 +646,11 @@ DocumentEditResult DocumentEditor::setSelectionLayerRelations(SelectionLayerRela
             const auto *oldValue=prior.groups.find(oldGroup), *newValue=next.groups.find(newGroup);
             if (!oldValue || !newValue || *oldValue!=*newValue)
                 return reject(DocumentEditCode::LayerLocked,"relations.groups","ancestor group is locked");
+            if (changedLinkNodes.contains(oldGroup))
+                return reject(DocumentEditCode::LayerLocked,"relations.links","ancestor group contains a structurally locked layer");
             oldGroup=oldValue->parentId; newGroup=newValue->parentId;
         }
-        const auto incident=[&](const LayerLinkGraph &graph) {
-            std::vector<LayerLink> result;
-            for (const auto &edge:graph.edges()) if (edge.first==id || edge.second==id) result.push_back(edge);
-            return result;
-        };
-        if (incident(prior.links)!=incident(next.links))
+        if (changedLinkNodes.contains(id))
             return reject(DocumentEditCode::LayerLocked,"relations.links","layer structure is locked");
     }
     for (const auto &entry:prior.locks.groups()) {
@@ -564,6 +658,9 @@ DocumentEditResult DocumentEditor::setSelectionLayerRelations(SelectionLayerRela
         const auto *oldGroup=prior.groups.find(entry.id), *newGroup=next.groups.find(entry.id);
         if (!oldGroup || !newGroup || *oldGroup!=*newGroup)
             return reject(DocumentEditCode::LayerLocked,"relations.groups","group structure is locked");
+        for (const auto id:changedLinkNodes)
+            if (prior.groups.find(id) && prior.groups.descendsFrom(id,entry.id))
+                return reject(DocumentEditCode::LayerLocked,"relations.links","group structure is locked");
     }
     const auto version=m_document->formatVersion;
     auto previous=std::move(m_document->relations);
@@ -609,6 +706,37 @@ DocumentEditResult DocumentEditor::insertRasterAsset(std::string id,
         m_document->assets.erase(
             m_document->assets.begin() + static_cast<std::ptrdiff_t>(position));
         return reject(DocumentEditCode::ValidationRejected, issue->path, issue->message);
+    }
+    return applied();
+}
+
+DocumentEditResult DocumentEditor::insertTextRasterAsset(std::string id,RasterLayer preview,
+                                                         TextRasterSource source,std::size_t index)
+{
+    if (m_file) return editFile([&](DocumentEditor& editor) {
+        return editor.insertTextRasterAsset(std::move(id),std::move(preview),std::move(source),index);
+    });
+    if (!requireValidDocument()) return m_lastResult;
+    if (id.empty()) return reject(DocumentEditCode::InvalidArgument,"asset.id","asset id must not be empty");
+    if (findAsset(*m_document,id) || findAudioAsset(*m_document,id))
+        return reject(DocumentEditCode::DuplicateAssetId,"asset.id","asset id already exists");
+    const auto position=insertionIndex(index,m_document->assets.size());
+    if (position>m_document->assets.size())
+        return reject(DocumentEditCode::IndexOutOfRange,"assets","asset insertion index is outside the collection");
+    RasterAsset value{std::move(id),std::move(preview)};
+    value.textSource=std::make_shared<const TextRasterSource>(std::move(source));
+    const auto prior=m_document->formatVersion;
+    m_document->assets.insert(m_document->assets.begin()+static_cast<std::ptrdiff_t>(position),std::move(value));
+    m_document->formatVersion={CurrentFormatMajor,CurrentFormatMinor};
+    try {
+        if (const auto issue=firstValidationIssue(*m_document)) {
+            m_document->assets.erase(m_document->assets.begin()+static_cast<std::ptrdiff_t>(position));
+            m_document->formatVersion=prior;
+            return reject(DocumentEditCode::ValidationRejected,issue->path,issue->message);
+        }
+    } catch (...) {
+        m_document->assets.erase(m_document->assets.begin()+static_cast<std::ptrdiff_t>(position));
+        m_document->formatVersion=prior;throw;
     }
     return applied();
 }
@@ -1422,6 +1550,91 @@ DocumentEditResult DocumentEditor::insertVectorAsset(std::string id,
     return applied();
 }
 
+DocumentEditResult DocumentEditor::replaceColorRasters(std::optional<DocumentColorEncoding> encoding,
+                                                       std::vector<RasterAsset> rasters,
+                                                       std::uint64_t expectedRevision)
+{
+    if (m_file) {
+        return editFile([&](DocumentEditor &editor) {
+            return editor.replaceColorRasters(std::move(encoding),std::move(rasters),expectedRevision);
+        });
+    }
+    if (!requireValidDocument()) return m_lastResult;
+    if (m_document->authorship.revision()!=expectedRevision)
+        return reject(DocumentEditCode::InvalidArgument,"authorship.revision","the color conversion source is stale");
+
+    const bool encodingChanged=m_document->colorEncoding!=encoding;
+    std::unordered_set<std::string> ids;
+    ids.reserve(rasters.size());
+    bool changed=encodingChanged;
+    for (const auto &replacement:rasters) {
+        if (!ids.insert(replacement.id).second)
+            return reject(DocumentEditCode::DuplicateAssetId,"assets","a color raster was supplied twice");
+        const auto *old=findRasterAsset(*m_document,replacement.id);
+        if (!old) return reject(DocumentEditCode::AssetNotFound,"assets","color raster was not found");
+        const bool sameScene=old->scene3D==replacement.scene3D ||
+            (old->scene3D && replacement.scene3D && *old->scene3D==*replacement.scene3D);
+        const bool sameMask=old->nativeMask==replacement.nativeMask ||
+            (old->nativeMask && replacement.nativeMask && *old->nativeMask==*replacement.nativeMask);
+        const bool sameText=old->textSource==replacement.textSource ||
+            (old->textSource && replacement.textSource && *old->textSource==*replacement.textSource);
+        if (!sameScene || !sameMask || !sameText || old->pixels.width!=replacement.pixels.width || old->pixels.height!=replacement.pixels.height)
+            return reject(DocumentEditCode::InvalidArgument,"assets","color conversion cannot change geometry or retained source ownership");
+        const bool sameNative=old->nativeColor==replacement.nativeColor ||
+            (old->nativeColor && replacement.nativeColor && *old->nativeColor==*replacement.nativeColor);
+        const bool samePixels=sameRaster(old->pixels,replacement.pixels);
+        if (sameNative && samePixels) continue;
+        changed=true;
+        const auto locks=m_document->relations.locks.assetLocks(*m_document,replacement.id);
+        if (hasLayerLock(locks,LayerLock::Pixels))
+            return reject(DocumentEditCode::LayerLocked,"assets","a referencing layer has locked pixels");
+        if (hasLayerLock(locks,LayerLock::Transparency)) {
+            if (old->pixels.pixels.size()!=replacement.pixels.pixels.size())
+                return reject(DocumentEditCode::LayerLocked,"assets","a referencing layer has locked transparency");
+            for (std::size_t i=0;i<old->pixels.pixels.size();++i) {
+                const auto before=nativeAlpha(*old,m_document->colorEncoding,i);
+                const auto after=nativeAlpha(replacement,encoding,i);
+                if (!before || !after || *before!=*after)
+                    return reject(DocumentEditCode::LayerLocked,"assets","a referencing layer has locked transparency");
+            }
+        }
+    }
+    if (encodingChanged) for (const auto &asset:m_document->assets) {
+        const auto *raster=std::get_if<RasterAsset>(&asset);
+        if (raster && raster->nativeColor && !ids.contains(raster->id))
+            return reject(DocumentEditCode::InvalidArgument,"assets.nativeColor",
+                          "an encoding change must replace every native raster");
+    }
+    if (!changed) return unchanged();
+
+    // All allocations and identity checks happen before the first swap. The
+    // guard owns the former values and restores them if validation, authorship
+    // recording or the file transaction fails; no partial color set escapes.
+    struct Guard {
+        Document &document;
+        std::optional<DocumentColorEncoding> &encoding;
+        std::vector<RasterAsset> &saved;
+        DocumentAuthorship author;
+        FormatVersion version;
+        bool committed=false;
+        ~Guard() noexcept {
+            if (committed) return;
+            for (auto &value:saved) {
+                auto *raster=findRasterAsset(document,value.id);
+                if (raster) std::swap(*raster,value);
+            }
+            using std::swap; swap(document.colorEncoding,encoding);
+            swap(document.authorship,author); document.formatVersion=version;
+        }
+    } guard{*m_document,encoding,rasters,m_document->authorship,m_document->formatVersion};
+    for (auto &replacement:rasters) std::swap(*findRasterAsset(*m_document,replacement.id),replacement);
+    std::swap(m_document->colorEncoding,encoding);
+    m_document->formatVersion={CurrentFormatMajor,CurrentFormatMinor};
+    if (const auto issue=firstValidationIssue(*m_document))
+        return reject(DocumentEditCode::ValidationRejected,issue->path,issue->message);
+    auto result=applied(); guard.committed=true; return result;
+}
+
 DocumentEditResult DocumentEditor::replaceRasterPixels(const std::string &id,
                                                        RasterLayer pixels)
 {
@@ -1446,6 +1659,9 @@ DocumentEditResult DocumentEditor::replaceRasterPixels(const std::string &id,
     if (sameRaster(raster->pixels, pixels)) {
         return unchanged();
     }
+    if (raster->nativeColor || raster->nativeMask || raster->textSource)
+        return reject(DocumentEditCode::InvalidArgument,"assets.nativeColor",
+                      "native samples or text sources must be updated together with their preview");
     const auto flags=m_document->relations.locks.assetLocks(*m_document,id);
     if (hasLayerLock(flags,LayerLock::Pixels) ||
         (hasLayerLock(flags,LayerLock::Structure) &&

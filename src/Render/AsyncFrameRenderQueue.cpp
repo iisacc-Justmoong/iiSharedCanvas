@@ -23,6 +23,7 @@ struct AsyncFrameRenderQueue::State final {
         Request request;
         std::atomic<bool> cancelled{false}, failed{false};
         std::atomic_size_t nextLayer{0}, remaining{0};
+        FrameLayerBatchRenderResult batch;
         std::vector<std::optional<FrameLayerTileRenderResult>> layers;
         std::mutex errorMutex;
         std::string error;
@@ -77,9 +78,7 @@ struct AsyncFrameRenderQueue::State final {
         try {
             AsyncFrameRenderResult result;
             result.requestId = job->request.id;
-            result.layers.requests = job->request.tiles;
-            result.layers.artboards = job->request.document->artboards;
-            result.layers.groups = job->request.document->relations.groups;
+            result.layers = std::move(job->batch);
             result.layers.layers.reserve(job->layers.size());
             for (auto &layer : job->layers) {
                 if (!layer) throw std::runtime_error("parallel rendering ended without a layer result");
@@ -105,7 +104,7 @@ struct AsyncFrameRenderQueue::State final {
                 const auto index = job->nextLayer.fetch_add(1, std::memory_order_relaxed);
                 if (index >= job->layers.size()) break;
                 job->layers[index] = render_detail::renderPreflightedFrameLayerTiles(
-                    *job->request.document, job->request.frame, index, job->request.tiles);
+                    *job->request.document, job->request.frame, index, job->batch.requests);
             }
         } catch (const std::exception &error) {
             std::lock_guard lock(job->errorMutex);
@@ -134,6 +133,7 @@ struct AsyncFrameRenderQueue::State final {
                 finish(state, job, std::move(result));
                 return;
             }
+            job->batch=std::move(preflight);
             job->layers.resize(job->request.document->layers.size());
             const auto workers = std::min({job->layers.size(),
                 std::max<std::size_t>(1, state->executor->maxConcurrency()), std::size_t{64}});

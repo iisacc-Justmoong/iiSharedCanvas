@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/API.md",
-    "sha256": "3b512751df066d1a0c511e89f868bb71e87fbbd3025b7647d2a205f23c8f8e5b",
-    "bytes": 80907,
-    "line_count": 663,
+    "sha256": "7cd5cefe81c992fc8d2006b7ef1b51a2339889134e34f7a651e43118d1da4890",
+    "bytes": 84800,
+    "line_count": 685,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -341,11 +341,11 @@
       "raw": "\n"
     },
     {
-      "id": "b000045",
       "kind": "paragraph",
       "start_line": 61,
       "end_line": 66,
-      "raw": "`DocumentFile::upgradeFormat()`은 열린 작업 파일의 모델만 현재 IISC 1.31로\n갱신하는 동기 작업이다. 콘텐츠와 저작자 기록을 유지하며, 성공한 변경은 저장\n리비전만 한 번 진행시킨다. 현재 형식은 `changed=false`인 무작업이며, 기존 편집의\n충돌·파일 교체·리소스 제한·롤백 규칙을 적용한다. 파일이 열리지 않았으면 `NotOpen`이다.\n스냅샷과 작업 파일의 경로 기반 도구는 [IISC_UPGRADE_CLI.md](IISC_UPGRADE_CLI.md)에\n명세된 설치 CLI `iisc-upgrade`이다.\n"
+      "raw": "`DocumentFile::upgradeFormat()`은 열린 작업 파일의 모델만 현재 IISC 1.49로\n갱신하는 동기 작업이다. 콘텐츠와 저작자 기록을 유지하며, 성공한 변경은 저장\n리비전만 한 번 진행시킨다. 현재 형식은 `changed=false`인 무작업이며, 기존 편집의\n충돌·파일 교체·리소스 제한·롤백 규칙을 적용한다. 파일이 열리지 않았으면 `NotOpen`이다.\n스냅샷과 작업 파일의 경로 기반 도구는 [IISC_UPGRADE_CLI.md](IISC_UPGRADE_CLI.md)에\n명세된 설치 CLI `iisc-upgrade`이다.\n",
+      "id": "b000045"
     },
     {
       "id": "b000046",
@@ -3048,11 +3048,11 @@
       "raw": "\n"
     },
     {
-      "id": "b000351",
       "kind": "paragraph",
       "start_line": 563,
       "end_line": 564,
-      "raw": "모든 12 조건부 타입은 `getControlNetParameters` 와 `DocumentEditor::controlNetParameters` 를 통해 타입화된 레이어/객체 스냅샷을 노출합니다. `setControlNetParameters` 는 하나의 레이어와 모든 고유한 소스 상태를 원자적으로 적용하며, `patchControlNetSettings` 는 다른 것들을 대체하지 않고 선택된 공통 필드를 편집합니다. 상세 필드, 출력 옵션, 소유권 및 롤백 규칙은 문서화되어 있습니다.\n[CONTROLNET_PARAMETERS.md](CONTROLNET_PARAMETERS.md). 네이티브 모델 1.20은 명시적 타입과 레이어 외형을 추가했으며 현재 모델은 1.31이다.\n"
+      "raw": "모든 12 조건부 타입은 `getControlNetParameters` 와 `DocumentEditor::controlNetParameters` 를 통해 타입화된 레이어/객체 스냅샷을 노출합니다. `setControlNetParameters` 는 하나의 레이어와 모든 고유한 소스 상태를 원자적으로 적용하며, `patchControlNetSettings` 는 다른 것들을 대체하지 않고 선택된 공통 필드를 편집합니다. 상세 필드, 출력 옵션, 소유권 및 롤백 규칙은 문서화되어 있습니다.\n[CONTROLNET_PARAMETERS.md](CONTROLNET_PARAMETERS.md). 네이티브 모델 1.20은 명시적 타입과 레이어 외형을 추가했으며 현재 모델은 1.49이다.\n",
+      "id": "b000351"
     },
     {
       "id": "b000352",
@@ -3152,49 +3152,49 @@
       "raw": "\n"
     },
     {
-      "id": "b000365",
       "kind": "paragraph",
       "start_line": 591,
       "end_line": 591,
-      "raw": "`LayerProperties::appearance` is `LayerAppearance`; `DocumentEditor::setLayerAppearance` replaces and validates it atomically, including synchronous file-bound persistence. It contains Fill, clipping/group-blend settings, pixel/vector/filter mask references, ordered `LayerFilter` values and optional split `BlendIf` ranges. Extended `RasterBlendMode` covers 27 pixel-layer modes. `FrameLayerTileRenderResult` carries Fill, clipping and Blend If metadata for `composeFrameLayers`. See [LAYER_COMPOSITING.md](LAYER_COMPOSITING.md). Native format 1.20 introduced this appearance model; the current format is 1.29 and retains the 1.19 four-type extension.\n"
+      "raw": "`LayerProperties::appearance` is `LayerAppearance`; `DocumentEditor::setLayerAppearance` replaces and validates it atomically, including synchronous file-bound persistence. It contains Fill, clipping/group-blend settings, pixel/vector/filter mask references, ordered `LayerFilter` values and optional split `BlendIf` ranges. Extended `RasterBlendMode` covers 27 pixel-layer modes. `FrameLayerTileRenderResult` carries Fill, clipping and Blend If metadata for `composeFrameLayers`. See [LAYER_COMPOSITING.md](LAYER_COMPOSITING.md). Native format 1.20 introduced this appearance model; the current format is 1.49 and retains the 1.19 four-type extension.\n",
+      "id": "b000365"
     },
     {
-      "id": "b000401",
+      "id": "b000366",
       "kind": "blank",
       "start_line": 592,
       "end_line": 592,
       "raw": "\n"
     },
     {
-      "id": "b000402",
+      "id": "b000367",
       "kind": "paragraph",
       "start_line": 593,
       "end_line": 599,
       "raw": "`CanvasResizePlan`, `CanvasCropTransaction`, `DocumentResamplingPlan`, and\n`ImageRotationPlan` return detached plans. `DocumentHistory::applyCanvasGeometry`\nor `applyCanvasAffine` commits a supported plan as one Undo/Redo item. The Python\n`CanvasDocument` exposes resize, crop, resampling, rotation, cloning, bounds and\npixel-aspect operations. See [image and canvas operations](IMAGE_CANVAS_OPERATIONS.md)\nfor physical replacement constraints, style restrictions and the bounded\noff-canvas search contract.\n"
     },
     {
-      "id": "b000366",
+      "id": "b000368",
       "kind": "blank",
       "start_line": 600,
       "end_line": 600,
       "raw": "\n"
     },
     {
-      "id": "b000367",
+      "id": "b000369",
       "kind": "paragraph",
       "start_line": 601,
       "end_line": 601,
       "raw": "`DocumentFile::readRevision(path, revision)` (0.30.2)은 iiFileProvider의 읽기 전용 연결로 작업 파일의 커밋된 저장 리비전만 조회한다. 편집 소유자나 픽셀 스냅샷을 만들지 않고 저널 모드를 변경하지 않는다. 실패 시 출력 값을 보존한다. 지원되는 저장 스키마와 SQLite 무결성을 검사하지만 문서 레코드의 모델·체크섬을 디코딩하지 않으므로, 이 결과는 문서 전체의 가독성을 보장하지 않는다. 직렬화된 IISC 스냅샷에는 저장 리비전이 없으며 UnsupportedFormat으로 보고한다.\n"
     },
     {
-      "id": "b000368",
+      "id": "b000370",
       "kind": "blank",
       "start_line": 602,
       "end_line": 602,
       "raw": "\n"
     },
     {
-      "id": "b000369",
+      "id": "b000371",
       "kind": "heading",
       "start_line": 603,
       "end_line": 603,
@@ -3203,42 +3203,49 @@
       "title": "Ordered mask operands (0.31.0)"
     },
     {
-      "id": "b000370",
+      "id": "b000372",
       "kind": "blank",
       "start_line": 604,
       "end_line": 604,
       "raw": "\n"
     },
     {
-      "id": "b000371",
+      "id": "b000373",
       "kind": "paragraph",
       "start_line": 605,
       "end_line": 605,
       "raw": "`LayerAppearance::maskStack` owns ordered `LayerMaskEntry { id, name, mask, combine }` values. This reusable canvas contract is independent of any product panel. `maskStackEnabled` bypasses the collection without discarding source pixels or operands. Each entry owns stable identity, its own visibility/inversion/density/feather/channel/transform and a raster or vector asset reference. Combine modes apply after each operand's properties. `assetReferences` reports `MaskStack` with `maskStackIndex`; renaming assets updates these references and referenced assets cannot be deleted. `DocumentEditor::setLayerAppearance` validates and commits the collection atomically, including working-file revisions. Raw pointer sequences and brush dabs are never persisted.\n"
     },
     {
-      "id": "b000372",
+      "id": "b000374",
       "kind": "blank",
       "start_line": 606,
       "end_line": 606,
       "raw": "\n"
     },
     {
-      "id": "b000373",
+      "id": "b000375",
       "kind": "paragraph",
       "start_line": 607,
       "end_line": 607,
       "raw": "The stack is native IISC 1.21. Legacy files remain readable. Unsupported foreign layered exports reject this appearance contract explicitly; flattened image rendering includes its final coverage. Tests cover soft-edge arithmetic, properties, source preservation, legacy decoding, downgrade rejection, budgets, failed transactions and durable reopening, and are also run against the installed package.\n"
     },
     {
-      "id": "b000374",
+      "id": "b000376",
       "kind": "blank",
       "start_line": 608,
-      "end_line": 609,
-      "raw": "\n\n"
+      "end_line": 608,
+      "raw": "\n"
     },
     {
-      "id": "b000375",
+      "id": "b000377",
+      "kind": "blank",
+      "start_line": 609,
+      "end_line": 609,
+      "raw": "\n"
+    },
+    {
+      "id": "b000378",
       "kind": "heading",
       "start_line": 610,
       "end_line": 610,
@@ -3247,49 +3254,49 @@
       "title": "Detached complete native snapshots (0.31.3)"
     },
     {
-      "id": "b000376",
+      "id": "b000379",
       "kind": "blank",
       "start_line": 611,
       "end_line": 611,
       "raw": "\n"
     },
     {
-      "id": "b000377",
+      "id": "b000380",
       "kind": "paragraph",
       "start_line": 612,
       "end_line": 618,
       "raw": "`DocumentFile::readSnapshot(path, output, limits)` reads a UTF-8 local serialized\nIISC snapshot or committed SQLite working file into detached typed document data.\nIt does not create an authoring owner, migrate the format, change source journal\nmode, write a derived preview, or impose a preview-size cap. The existing bounded\ninput reader uses a private SQLite backup, includes committed WAL records and\nreleases access to the source before returning the detached document. Its\nprivate temporary directory follows the process temporary-directory setting.\n"
     },
     {
-      "id": "b000378",
+      "id": "b000381",
       "kind": "blank",
       "start_line": 619,
       "end_line": 619,
       "raw": "\n"
     },
     {
-      "id": "b000379",
+      "id": "b000382",
       "kind": "paragraph",
       "start_line": 620,
       "end_line": 626,
       "raw": "The result uses `DocumentFileResult`; `changed` remains false because this is a\nread. Invalid paths, future/corrupt formats and configured limits are reported\nwithout replacing the caller's existing output. No live authoring binding,\nrevision or edit context is adopted. The returned document can be rendered or\nprocessed on its owning worker, independently of later source edits. Ordinary\n`open` remains the synchronous authoring API, and `readRevision` remains a small\nstorage-revision query rather than a document decoder.\n"
     },
     {
-      "id": "b000380",
+      "id": "b000383",
       "kind": "blank",
       "start_line": 627,
       "end_line": 627,
       "raw": "\n"
     },
     {
-      "id": "b000381",
+      "id": "b000384",
       "kind": "paragraph",
       "start_line": 628,
       "end_line": 633,
       "raw": "`iiSharedCanvas.DocumentSnapshot` checks legacy/current snapshots, full original\nextent beyond preview bounds, typed-data round trips, detached edits, a real\ncommitted WAL record replacement, read-only sources, source byte/mtime\npreservation, malformed/missing paths and preserved output on failure. The same\ntest is compiled and run against the installed package by\n`iiSharedCanvas.InstalledDocumentSnapshot`.\n"
     },
     {
-      "id": "b000382",
+      "id": "b000385",
       "kind": "heading",
       "start_line": 634,
       "end_line": 634,
@@ -3298,28 +3305,28 @@
       "title": "Isolated artboard regions (0.31.4)"
     },
     {
-      "id": "b000383",
+      "id": "b000386",
       "kind": "blank",
       "start_line": 635,
       "end_line": 635,
       "raw": "\n"
     },
     {
-      "id": "b000384",
+      "id": "b000387",
       "kind": "paragraph",
       "start_line": 636,
       "end_line": 640,
       "raw": "`renderArtboardRegion` accepts a document, native frame, artboard identity,\nworld-space `CanvasRegion`, output `CanvasExtent` and optional `RasterSampling`.\nThe region must be contained by that artboard. Its output retains the full\nartboard's native composition while excluding other artboards and loose artwork.\nSee [ARTBOARDS.md](ARTBOARDS.md) for validation, ownership and source-work limits.\n"
     },
     {
-      "id": "b000385",
+      "id": "b000388",
       "kind": "blank",
       "start_line": 641,
       "end_line": 641,
       "raw": "\n"
     },
     {
-      "id": "b000386",
+      "id": "b000389",
       "kind": "heading",
       "start_line": 642,
       "end_line": 642,
@@ -3328,28 +3335,28 @@
       "title": "프레임 이동과 미완료 래스터 페인팅"
     },
     {
-      "id": "b000387",
+      "id": "b000390",
       "kind": "blank",
       "start_line": 643,
       "end_line": 643,
       "raw": "\n"
     },
     {
-      "id": "b000388",
+      "id": "b000391",
       "kind": "paragraph",
       "start_line": 644,
       "end_line": 644,
       "raw": "`CanvasItem::setFrame()`은 실제로 프레임이 바뀔 때 현재 스트로크를 취소한 뒤 선택 편집기를 새 애셋에 연결한다. 같은 프레임 및 범위 밖 요청은 진행 중인 입력을 취소하지 않는다. 취소 알림에서 객체가 삭제되거나 문서·프레임이 바뀌면 이전 이동을 계속하지 않는다. 취소에 따른 실제 픽셀 롤백 알림과 편집이 없는 프레임 탐색의 문서 무변경 계약은 별개이다. 이 구현 변경은 공개 헤더와 ABI를 변경하지 않으며, 앱은 별도의 사설 후보 패키지를 검증한 후 채택한다.\n"
     },
     {
-      "id": "b000389",
+      "id": "b000392",
       "kind": "blank",
       "start_line": 645,
       "end_line": 645,
       "raw": "\n"
     },
     {
-      "id": "b000390",
+      "id": "b000393",
       "kind": "heading",
       "start_line": 646,
       "end_line": 646,
@@ -3358,28 +3365,28 @@
       "title": "네이티브 게시 메타데이터 (0.32.0)"
     },
     {
-      "id": "b000391",
+      "id": "b000394",
       "kind": "blank",
       "start_line": 647,
       "end_line": 647,
       "raw": "\n"
     },
     {
-      "id": "b000392",
+      "id": "b000395",
       "kind": "paragraph",
       "start_line": 648,
       "end_line": 648,
       "raw": "`Document::publicationMetadata`와 `DocumentEditor::setPublicationMetadata` / `clearPublicationMetadata`는 제목·설명·순서 있는 캔버스별 캡션·대체 텍스트·커버·문자열/불리언 게시 설정을 네이티브 문서에 보존한다. 공개 표준 C++ 모델과 단일 파일 저장·편집·호환성 계약은 [게시 메타데이터](PUBLICATION_METADATA.md)를 따른다. 스냅샷과 작업 파일 모두 형식 1.22를 사용하며 별도 메타데이터 파일을 요구하지 않는다.\n"
     },
     {
-      "id": "b000393",
+      "id": "b000396",
       "kind": "blank",
       "start_line": 649,
       "end_line": 649,
       "raw": "\n"
     },
     {
-      "id": "b000394",
+      "id": "b000397",
       "kind": "heading",
       "start_line": 650,
       "end_line": 650,
@@ -3388,46 +3395,206 @@
       "title": "선택 채널과 레이어 관계"
     },
     {
-      "id": "b000395",
+      "id": "b000398",
       "kind": "blank",
       "start_line": 651,
       "end_line": 651,
       "raw": "\n"
     },
     {
-      "id": "b000396",
+      "id": "b000399",
       "kind": "paragraph",
       "start_line": 652,
       "end_line": 652,
       "raw": "`NamedSelectionChannel`, `SelectionChannelStore`, `LayerGroupTree`, `LayerLinkGraph`, `LayerLockPolicy`와 `LayerQueryIndex`는 [선택 채널과 레이어 관계](SELECTION_LAYER_RELATIONSHIPS.md)를 따른다. 이력에 포함할 변경은 분리된 관계 값을 `DocumentHistory::setSelectionLayerRelations`에 제출한다. Python은 `CanvasDocument`와 `LayerLocks`에서 동일한 기능을 제공한다.\n"
     },
     {
-      "id": "b000397",
+      "id": "b000400",
       "kind": "blank",
       "start_line": 653,
       "end_line": 653,
       "raw": "\n"
     },
     {
-      "id": "b000398",
+      "id": "b000401",
       "kind": "paragraph",
       "start_line": 654,
       "end_line": 657,
       "raw": "`FillLayerContent`, `AdjustmentLayerContent`, `LayerStyleStack`, `LayerStyleEvaluator`,\n`LayerMaskOperations`, `VectorMaskOperations`, `LayerRasterizationPass`,\n`LayerSliceDescriptor`, `LayerSliceBuilder`의 소유권, 이력, 실행 인자 및\n제한은 [레이어 콘텐츠 연산](LAYER_CONTENT_OPERATIONS.md)을 따른다.\n"
     },
     {
-      "id": "b000399",
+      "id": "b000402",
       "kind": "blank",
       "start_line": 658,
       "end_line": 658,
       "raw": "\n"
     },
     {
-      "id": "b000400",
+      "id": "b000403",
       "kind": "paragraph",
       "start_line": 659,
       "end_line": 663,
       "raw": "`LayerArrangementPlanner`, `LayerAlignmentSolver`, `LayerDistributionSolver`,\n`ShapeCombinationPlan`, `LayerMergeTransaction`, `DocumentFlattenTransaction`와\nPython 대응 명령의 계약은 [레이어 편집 연산](LAYER_EDIT_OPERATIONS.md)을 따른다.\n`prepareVerifiedLayerMerge`는 변경 전후 모든 프레임의 실제 합성을 비교하고\n반환된 계획은 `DocumentHistory::applyLayerTransaction`으로 게시한다.\n"
+    },
+    {
+      "id": "b000404",
+      "kind": "blank",
+      "start_line": 664,
+      "end_line": 664,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 665,
+      "end_line": 665,
+      "raw": "그룹 벡터 마스크는 `LayerGroupTree::setVectorMask`와 Python `CanvasDocument.set_group_vector_mask`로 지정한다. 문서 소유 벡터 자산과 문서 좌표 변환을 사용하며, 분리 렌더 배치의 `groupVectorMaskAssets`가 합성에 필요한 자산을 소유한다. 상세 계약은 [그룹 마스크](LayerGroupMasks.md)와 [형식 1.47](FORMAT.md)을 따른다.\n",
+      "id": "b000405"
+    },
+    {
+      "id": "b000406",
+      "kind": "blank",
+      "start_line": 666,
+      "end_line": 666,
+      "raw": "\n"
+    },
+    {
+      "kind": "heading",
+      "start_line": 667,
+      "end_line": 667,
+      "raw": "## 문서 메모 (0.51)\n",
+      "level": 2,
+      "title": "문서 메모 (0.51)",
+      "id": "b000407"
+    },
+    {
+      "id": "b000408",
+      "kind": "blank",
+      "start_line": 668,
+      "end_line": 668,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 669,
+      "end_line": 669,
+      "raw": "`Document::notes`의 `DocumentNote`는 레이어 순서와 무관한 비인쇄 문서 소유 데이터이다. 각 메모는 유일하고 비어 있지 않은 ID, UTF-8 본문·작성자, 유한한 문서 좌표와 선택적인 불투명 ARGB 아이콘 색을 가진다. `DocumentEditor::setDocumentNotes`는 전체 목록을 검증해 원자적으로 교체하며 `DocumentHistory::setDocumentNotes`는 한 Undo·Redo 항목으로 게시한다. 파일 바인딩 편집의 영속화와 메모리 상태는 함께 갱신한다. 캔버스 재구성과 지원되는 아핀 기하 연산은 메모 좌표도 이동한다. 호출자가 문서 수명과 동시 접근을 관리한다.\n",
+      "id": "b000409"
+    },
+    {
+      "id": "b000410",
+      "kind": "blank",
+      "start_line": 670,
+      "end_line": 670,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 671,
+      "end_line": 671,
+      "raw": "Python `CanvasDocument.document_notes()`와 `set_document_notes(notes)`도 분리된 값의 조회와 검증된 전체 교체를 제공한다. 저장과 한도는 [IISC 1.48](FORMAT.md)을 따른다. 현재 PSD 내보내기는 메모를 보존할 수 없으므로 메모가 있는 문서를 거부한다.\n",
+      "id": "b000411"
+    },
+    {
+      "id": "b000412",
+      "kind": "blank",
+      "start_line": 672,
+      "end_line": 672,
+      "raw": "\n"
+    },
+    {
+      "kind": "heading",
+      "start_line": 673,
+      "end_line": 673,
+      "raw": "## 문서 Count 그룹\n",
+      "level": 2,
+      "title": "문서 Count 그룹",
+      "id": "b000413"
+    },
+    {
+      "id": "b000414",
+      "kind": "blank",
+      "start_line": 674,
+      "end_line": 674,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 675,
+      "end_line": 675,
+      "raw": "`Document::countGroups`는 순서가 있는 비인쇄 마커 그룹을 문서 값으로 소유한다. 그룹은 유일한 ID·이름, 불투명 ARGB 색, 1~10의 마커 크기, 8~72의 번호 글자 크기와 표시 여부를 가진다. 각 마커의 ID는 문서 전체에서 유일하며 좌표는 유한한 문서 좌표이다. 문자열은 NUL 없는 UTF-8이다. 인쇄·이미지 합성에는 포함되지 않는다.\n",
+      "id": "b000415"
+    },
+    {
+      "id": "b000416",
+      "kind": "blank",
+      "start_line": 676,
+      "end_line": 676,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 677,
+      "end_line": 677,
+      "raw": "`DocumentEditor::setDocumentCountGroups`와 `DocumentHistory::setDocumentCountGroups`는 전체 그룹을 검증해 교체하며 후자는 한 Undo·Redo 항목이다. 파일 바인딩 작업의 실패나 일치하지 않는 상태는 원본을 보존한다. 지원되는 캔버스 재구성·아핀 변환은 모든 마커 좌표도 변환한다. 소유자가 문서의 수명과 동시 접근을 통제한다. Python `count_groups()`와 `set_count_groups(groups)`도 같은 독립 값과 이력 계약을 제공한다. [IISC 1.49](FORMAT.md)는 그룹과 마커의 수·문자열 예산을 제한한다. Count를 보존할 수 없는 PSD 내보내기는 거부한다.\n",
+      "id": "b000417"
+    },
+    {
+      "id": "b000418",
+      "kind": "blank",
+      "start_line": 678,
+      "end_line": 678,
+      "raw": "\n"
+    },
+    {
+      "kind": "heading",
+      "start_line": 679,
+      "end_line": 679,
+      "raw": "## 텍스트 원본과 레이어 순서 반전\n",
+      "level": 2,
+      "title": "텍스트 원본과 레이어 순서 반전",
+      "id": "b000419"
+    },
+    {
+      "id": "b000420",
+      "kind": "blank",
+      "start_line": 680,
+      "end_line": 680,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 681,
+      "end_line": 681,
+      "raw": "`TextRasterSource`는 비어 있지 않은 UTF-8 텍스트·글꼴 이름, 유한한 양수 크기와 ARGB 색을 보유한다. `RasterAsset::textSource`가 있으면 래스터 픽셀은 그 원본에 연결된 미리보기이다. `DocumentEditor::insertTextRasterAsset`은 호출자가 렌더한 픽셀과 원본을 함께 검사하고 IISC 1.50으로 원자적으로 올린다. SDK는 글꼴을 열거나 미리보기를 다시 그리지 않으며, 두 값의 시각적 일치는 호출자의 책임이다. 텍스트 미리보기만 변경하는 일반 픽셀 편집은 거부한다. 이력은 원본과 픽셀을 함께 보존한다.\n",
+      "id": "b000421"
+    },
+    {
+      "id": "b000422",
+      "kind": "blank",
+      "start_line": 682,
+      "end_line": 682,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 683,
+      "end_line": 683,
+      "raw": "Python `CanvasDocument.put_text_layer`는 원본·ARGB 픽셀·픽셀 예산을 명시적으로 받아 이력에 삽입하고 `text_source`는 원본을 조회한다. 텍스트가 남은 PSD 내보내기는 원본 정보 손실을 막기 위해 거부한다. 원본, 비트맵 및 문자열 예산과 버전 호환성은 [IISC 1.50](FORMAT.md)을 따른다.\n",
+      "id": "b000423"
+    },
+    {
+      "id": "b000424",
+      "kind": "blank",
+      "start_line": 684,
+      "end_line": 684,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 685,
+      "end_line": 685,
+      "raw": "`LayerArrangement::Reverse`는 선택된 직접 형제들의 자리만 역순으로 바꾸며 미선택 위치와 그룹 내부 순서를 보존한다. 계획은 잠금·클리핑 및 빈 그룹의 위치를 검사하고, 호출자가 이력에 게시한다. Python의 레이어 배치에서도 `reverse`를 사용할 수 있다.\n",
+      "id": "b000425"
     }
   ],
   "outline": [
@@ -3736,7 +3903,7 @@
       "start_line": 589
     },
     {
-      "block_id": "b000369",
+      "block_id": "b000371",
       "parent_id": "b000003",
       "level": 2,
       "title": "Ordered mask operands (0.31.0)",
@@ -3744,7 +3911,7 @@
       "start_line": 603
     },
     {
-      "block_id": "b000375",
+      "block_id": "b000378",
       "parent_id": "b000003",
       "level": 2,
       "title": "Detached complete native snapshots (0.31.3)",
@@ -3752,7 +3919,7 @@
       "start_line": 610
     },
     {
-      "block_id": "b000382",
+      "block_id": "b000385",
       "parent_id": null,
       "level": 1,
       "title": "Isolated artboard regions (0.31.4)",
@@ -3760,32 +3927,77 @@
       "start_line": 634
     },
     {
-      "block_id": "b000386",
-      "parent_id": "b000382",
+      "block_id": "b000389",
+      "parent_id": "b000385",
       "level": 2,
       "title": "프레임 이동과 미완료 래스터 페인팅",
       "anchor": "프레임-이동과-미완료-래스터-페인팅",
       "start_line": 642
     },
     {
-      "block_id": "b000390",
-      "parent_id": "b000382",
+      "block_id": "b000393",
+      "parent_id": "b000385",
       "level": 2,
       "title": "네이티브 게시 메타데이터 (0.32.0)",
       "anchor": "네이티브-게시-메타데이터-0320",
       "start_line": 646
     },
     {
-      "block_id": "b000394",
-      "parent_id": "b000382",
+      "block_id": "b000397",
+      "parent_id": "b000385",
       "level": 2,
       "title": "선택 채널과 레이어 관계",
       "anchor": "선택-채널과-레이어-관계",
       "start_line": 650
+    },
+    {
+      "block_id": "b000407",
+      "parent_id": "b000385",
+      "level": 2,
+      "title": "문서 메모 (0.51)",
+      "anchor": "문서-메모-051",
+      "start_line": 667
+    },
+    {
+      "block_id": "b000413",
+      "parent_id": "b000385",
+      "level": 2,
+      "title": "문서 Count 그룹",
+      "anchor": "문서-count-그룹",
+      "start_line": 673
+    },
+    {
+      "block_id": "b000419",
+      "parent_id": "b000385",
+      "level": 2,
+      "title": "텍스트 원본과 레이어 순서 반전",
+      "anchor": "텍스트-원본과-레이어-순서-반전",
+      "start_line": 679
     }
   ],
   "indexes": {
     "directive_candidates": [
+      {
+        "block_id": "b000039",
+        "line": 50,
+        "text": "file retains its native identity across path replacement, while only the actual",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000039",
+        "line": 52,
+        "text": "rollback/outcome verification remains inside it. Read-only preview backup holds",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000039",
+        "line": 53,
+        "text": "the same access only while copying the source. Rendering and private snapshot",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
       {
         "block_id": "b000039",
         "line": 55,
@@ -3795,8 +4007,71 @@
       },
       {
         "block_id": "b000047",
+        "line": 70,
+        "text": "저장 형식을 보존한다. `IiscUpgradeResult`의 `code`, `message`, `changed`,",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000047",
         "line": 72,
         "text": "않는다. 공개 헤더와 CLI 진입점은 Qt 타입이나 애플리케이션 초기화를 사용하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000063",
+        "line": 96,
+        "text": "`CameraRawData` 은 `.iisc` 버전으로 인코딩되지 않으며 1.1 버전을 통해만 가져오기 전용으로 유지되고 1.3버전까지 유지됩니다. 캔버스 비트맵 를 원호출자가 원하면 선택한 어댑터를 통해 파일을 명시적으로 디코딩하고, 집계 결과를 검증하며, 선택한 RAW 처리를 수행한 후 결과 ARGB 픽셀을 `RasterAsset` 로 커밋해야 합니다. 집계가 벡터와 문자열을 소유하지만 내부 동기화를 제공하지 않으므로, 한 소유자가 변형을 조정해야 하며 다른 스레드는 이를 읽습니다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000099",
+        "line": 139,
+        "text": "클립 조회는 비소유 유형 보기를 반환합니다. 빈 뷰에는 스트림 종류가 없으며 프로젝트를 재배치할 수 있는 변형으로 인해 뷰가 무효화됩니다. 호출자는 `TimelineEditor` 커밋이 성공할 때마다 이를 다시 해결해야 합니다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000103",
+        "line": 143,
+        "text": "`validateTimelineProject` 는 모든 관찰된 문제를 `TimelineValidationResult` 로 반환합니다. 그것은 수치 도메인, 고유성, 참조, 스트림 종류, 클립 범위, 가변 프레임률 샘플, 자동화 곡선, 전환 및 전달 프로파일을 확인합니다. 그것은 구조적 의미만 유효성을 검사하며, 어댑터는 설치된 코덱 구현이 요청된 설정을 처리할 수 있는지 결정합니다. 2-측면 전환은 인접한 `from` 끝/ `to` 시작을 컷으로 사용하며 시작, 중앙, 끝 또는 사용자 정의 정렬을 준수해야 합니다. 한 측면 전환은 명시적인 들어오는 페이드 또는 나가는 페이드입니다. 비디오 및 오디오 클립은 각각 시퀀스 캔버스 또는 믹스 형식을 요구합니다. 알 수 없는 미디어 지속 시간은 서명 틱 오버플로우 검사를 비활성화하지 않으며, 알려진 샘플 바이트 범위는 표현 파일 크기에 맞아야 합니다. 자막 이미지 리소스 ID 는 동일한 표현 내의 첨부 파일로만 해결됩니다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000107",
+        "line": 147,
+        "text": "시퀀스 모델은 `.iisc` 1.28부터 문서 소유 미디어와 함께 저장되며 `DocumentHistory::setSequenceProject`로 한 이력 항목으로 게시한다. 1.29 콘텐츠 창은 루프 위상과 원래의 베지어 맵·자동화 시간 좌표를 보존한다. `SourceFrameMatcher`와 `ReverseFrameMatcher`는 정확한 시간 식과 보간 기여 프레임을 반환한다. `OpticalFlowEstimator`와 `OpticalFlowInterpolator`는 별도 호출되며 입력 프레임과 양방향 필드, 예산을 호출자가 제공한다. `TrackEffectTimeMapper`는 트랙 자동화의 보존된 원본 시각을 반환하며 대응 구간이 없으면 빈 결과를 반환한다. `SequenceRasterFlatten` 계열은 앱이 제공한 임시 경로와 렌더 프레임을 사용하며 문서 소유 원본을 다시 열고 수정·재렌더할 수 있다. Python은 전체 프로젝트 모델 및 소유 미디어, 조회 결과, `estimate_optical_flow`, `interpolate_optical_flow`, `flatten_nested_sequence`, `open_flattened_sequence_source`, `replace_flattened_sequence_source`를 제공한다. 렌더 평탄화의 원본과 프레임은 문서 소유 바이트로 보존되며, 앱이 렌더링을 시작하기 전에 트랙 그룹 메모와 원본 스냅샷의 경로를 명시한다. 미디어 디코딩과 검출 엔진 실행은 별도 어댑터 또는 호출자의 책임이다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000121",
+        "line": 189,
+        "text": "`KeyframedSource::frameIndices` 는 한계가 설정된 hold 조회에 사용되는 파생된 2 차 인덱스입니다. 그것은 엄격히 증가해야 하며 0에서 시작하고 해당 레이어 id 를 포함하는 `Document::frames` 엔트리의 정확한 집합과 같아야 합니다. 그것은 자산 참조를 복제하지 않으며 레이어에 키프레임 소유권을 부여하지 않습니다. 직접적인 집계 변형은 양쪽을 동기화한 다음 `validate` 를 호출해야 하며, `DocumentEditor` 와 `decodeIisc` 는 인덱스를 자동으로 유지합니다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000123",
+        "line": 191,
+        "text": "`LayerProperties::frameRange` 는 부재이거나 `LayerFrameRange` 에 포함됩니다. 부재인 값은 레이어가 현재 문서 타임라인 전체에 존재한다는 것을 의미합니다. 존재하는 값은 1.3형식을 요구하며, `firstFrame <= lastFrame < timeline.frameCount` 를 만족하고 두 경계 프레임을 포함해야 합니다. 범위는 조회 및 렌더링 동안 레이어의 존재를 제어하며, 범위 밖의 프레임 소유 키프레임 를 삭제하거나 무효화하지 않습니다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000127",
+        "line": 195,
+        "text": "`Frame` 와 `Keyframe` 포인터는 또한 `Document::frames` 에 대한 뷰입니다. 모든 프레임/ 키프레임 삽입, 이동, 제거, 소스 변환, 또는 레이어 제거는 해당 뷰들을 무효화할 수 있습니다. 성공적인 구조적 편집 후 정확한 `FrameIndex` 로 프레임을 다시 획득한 다음 안정된 `layerId` 로 키를 다시 획득해야 합니다. `AssetReference::frameIndex` 는 영속화된 프레임 번호가 아닌 저장 인덱스입니다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000141",
+        "line": 248,
+        "text": "위 참조들은 `decoded.document` 에 대한 뷰이며, 소유하는 컬렉션이 구조적으로 변경될 때까지만 유효합니다. 직접적인 집계 변형은 허용되지만, 호출자는 렌더링 또는 재인코딩 전에 `validate(decoded.document)` 를 실행해야 합니다. `DocumentEditor` 는 편집이 자동으로 교차 참조 불변량을 보존해야 할 때 원자적인 대안입니다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
@@ -3811,6 +4086,20 @@
         "block_id": "b000187",
         "line": 334,
         "text": "`insertKeyframe`, `setKeyframeAsset`, `moveKeyframe`, 및 `removeKeyframe` 는 안정적인 레이어 ID 와 정확한 프레임으로 키프레임이 적용된 키프레임 레이어를 처리합니다. 삽입은 필요에 따라 희소 `Frame` 를 생성하며, 이동은 키를 프레임 소유자 간에 전달하고, 제거는 비워진 소유자도 삭제합니다. 편집기는 한 프레임 내 중복 레이어 키, 범위 밖의 프레임, 레이어/자산 유형 불일치, 빈 키프레임이 적용된 키프레임 레이어, 그리고 필수 프레임을 제거하거나 이동시키는 모든 편집을 거부합니다 -0 키. 레이어 및 자산 이름 변경은 프레임 소유된 안정적인 참조를 다시 작성하며, 정적 소스로 전환하거나 레이어를 제거하면 해당 레이어의 키만 제거됩니다. 레이어 범위는 존재와 렌더링만 제한합니다: 키프레임 키프레임은 `firstFrame` 이전이나 `lastFrame` 이후에 남아 있을 수 있으며, 이는 후속 범위 확장 시 유지 상태와 데이터를 보존합니다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000193",
+        "line": 340,
+        "text": "`insertVectorPath`, `replaceVectorPath`, `moveVectorPath`, 및 `removeVectorPath` 는 안정적인 ID 로 벡터 자산을 처리합니다. 그 인덱스는 네이티브 페인트 순서입니다. 각 삽입되거나 대체된 경로는 `MoveTo` 로 시작해야 하며, 유한한 좌표를 포함하고, 필 또는 스트로크를 가지며, 스트로크가 존재할 경우 유한한 양의 스트로크 너비를 사용해야 합니다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000217",
+        "line": 364,
+        "text": "`CanvasItem::setFrame` (0.31.2) only changes the sampled presentation. It emits",
         "basis": "lexical_match",
         "context": "paragraph"
       },
@@ -3843,6 +4132,34 @@
         "context": "paragraph"
       },
       {
+        "block_id": "b000221",
+        "line": 386,
+        "text": "`CanvasItem::renderArtboardId` (0.29.0) is presentation-only focus: an empty string",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000225",
+        "line": 403,
+        "text": "has closed. Render focus filters only the snapshot's composition; this is not an",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000229",
+        "line": 413,
+        "text": "성공하면 항목이 다시 렌더링을 예약하고, 선택한 래스터 레이어를 확인하거나 지우고, 일반 변경 신호를 내보내고, 타임라인이 짧아지면 표시된 프레임을 고정합니다. `*canvas.document()`를 직접 변경하는 코드는 `validate` 및 `canvas.refresh()` 자체를 호출해야 합니다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000259",
+        "line": 459,
+        "text": "`Document::audioAssets`는 `AudioAsset` PCM16 데이터를 소유하고 `Document::audioTracks`는 `AudioTrackLayer` 클립 레이어를 소유한다. `findAudioAsset`, `findAudioTrack`, `findAudioClip`는 형식 지정 조회를 노출한다. `DocumentEditor`는 자산·트랙·클립을 삽입/교체/제거하고 트랙을 트랜잭션으로 재정렬한다. 오디오 클립은 비디오 프레임 위치/재생 시간과 채널별 샘플 프레임 원본 오프셋을 사용한다. `audioSampleFrameCount`는 원본 검증에 필요한 한계가 설정된 정확한 올림값을 계산한다. 검증과 편집 예제는 [오디오 계약](AUDIO_TIMELINE.md)을 참고한다. `decodeAudioWav` / `importAudioWav`는 분리된 PCM16 자산을 반환하며, `encodeAudioWav` / `exportAudioWav`는 모노/스테레오 RIFF/WAVE 컨테이너에 부호 있는 샘플을 보존한다. 가져오기/내보내기는 명시적인 바이트 예산으로 8000..192000 Hz를 지원하며, 리샘플링이나 암시적 외부 디코더는 없다. 미지원 비트 깊이·압축·채널 배치·잘못된 청크 경계·부분 샘플 프레임은 실패한다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
         "block_id": "b000355",
         "line": 571,
         "text": "viewport, paths, fills and strokes. The existing dynamic source must have the",
@@ -3857,14 +4174,14 @@
         "context": "paragraph"
       },
       {
-        "block_id": "b000367",
+        "block_id": "b000369",
         "line": 601,
         "text": "`DocumentFile::readRevision(path, revision)` (0.30.2)은 iiFileProvider의 읽기 전용 연결로 작업 파일의 커밋된 저장 리비전만 조회한다. 편집 소유자나 픽셀 스냅샷을 만들지 않고 저널 모드를 변경하지 않는다. 실패 시 출력 값을 보존한다. 지원되는 저장 스키마와 SQLite 무결성을 검사하지만 문서 레코드의 모델·체크섬을 디코딩하지 않으므로, 이 결과는 문서 전체의 가독성을 보장하지 않는다. 직렬화된 IISC 스냅샷에는 저장 리비전이 없으며 UnsupportedFormat으로 보고한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
-        "block_id": "b000371",
+        "block_id": "b000373",
         "line": 605,
         "text": "`LayerAppearance::maskStack` owns ordered `LayerMaskEntry { id, name, mask, combine }` values. This reusable canvas contract is independent of any product panel. `maskStackEnabled` bypasses the collection without discarding source pixels or operands. Each entry owns stable identity, its own visibility/inversion/density/feather/channel/transform and a raster or vector asset reference. Combine modes apply after each operand's properties. `assetReferences` reports `MaskStack` with `maskStackIndex`; renaming assets updates these references and referenced assets cannot be deleted. `DocumentEditor::setLayerAppearance` validates and commits the collection atomically, including working-file revisions. Raw pointer sequences and brush dabs are never persisted.",
         "basis": "lexical_match",
@@ -3872,22 +4189,50 @@
       },
       {
         "block_id": "b000384",
+        "line": 630,
+        "text": "committed WAL record replacement, read-only sources, source byte/mtime",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000387",
         "line": 638,
         "text": "The region must be contained by that artboard. Its output retains the full",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
-        "block_id": "b000388",
+        "block_id": "b000391",
         "line": 644,
         "text": "`CanvasItem::setFrame()`은 실제로 프레임이 바뀔 때 현재 스트로크를 취소한 뒤 선택 편집기를 새 애셋에 연결한다. 같은 프레임 및 범위 밖 요청은 진행 중인 입력을 취소하지 않는다. 취소 알림에서 객체가 삭제되거나 문서·프레임이 바뀌면 이전 이동을 계속하지 않는다. 취소에 따른 실제 픽셀 롤백 알림과 편집이 없는 프레임 탐색의 문서 무변경 계약은 별개이다. 이 구현 변경은 공개 헤더와 ABI를 변경하지 않으며, 앱은 별도의 사설 후보 패키지를 검증한 후 채택한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
-        "block_id": "b000392",
+        "block_id": "b000395",
         "line": 648,
         "text": "`Document::publicationMetadata`와 `DocumentEditor::setPublicationMetadata` / `clearPublicationMetadata`는 제목·설명·순서 있는 캔버스별 캡션·대체 텍스트·커버·문자열/불리언 게시 설정을 네이티브 문서에 보존한다. 공개 표준 C++ 모델과 단일 파일 저장·편집·호환성 계약은 [게시 메타데이터](PUBLICATION_METADATA.md)를 따른다. 스냅샷과 작업 파일 모두 형식 1.22를 사용하며 별도 메타데이터 파일을 요구하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000417",
+        "line": 677,
+        "text": "`DocumentEditor::setDocumentCountGroups`와 `DocumentHistory::setDocumentCountGroups`는 전체 그룹을 검증해 교체하며 후자는 한 Undo·Redo 항목이다. 파일 바인딩 작업의 실패나 일치하지 않는 상태는 원본을 보존한다. 지원되는 캔버스 재구성·아핀 변환은 모든 마커 좌표도 변환한다. 소유자가 문서의 수명과 동시 접근을 통제한다. Python `count_groups()`와 `set_count_groups(groups)`도 같은 독립 값과 이력 계약을 제공한다. [IISC 1.49](FORMAT.md)는 그룹과 마커의 수·문자열 예산을 제한한다. Count를 보존할 수 없는 PSD 내보내기는 거부한다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000421",
+        "line": 681,
+        "text": "`TextRasterSource`는 비어 있지 않은 UTF-8 텍스트·글꼴 이름, 유한한 양수 크기와 ARGB 색을 보유한다. `RasterAsset::textSource`가 있으면 래스터 픽셀은 그 원본에 연결된 미리보기이다. `DocumentEditor::insertTextRasterAsset`은 호출자가 렌더한 픽셀과 원본을 함께 검사하고 IISC 1.50으로 원자적으로 올린다. SDK는 글꼴을 열거나 미리보기를 다시 그리지 않으며, 두 값의 시각적 일치는 호출자의 책임이다. 텍스트 미리보기만 변경하는 일반 픽셀 편집은 거부한다. 이력은 원본과 픽셀을 함께 보존한다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000425",
+        "line": 685,
+        "text": "`LayerArrangement::Reverse`는 선택된 직접 형제들의 자리만 역순으로 바꾸며 미선택 위치와 그룹 내부 순서를 보존한다. 계획은 잠금·클리핑 및 빈 그룹의 위치를 검사하고, 호출자가 이력에 게시한다. Python의 레이어 배치에서도 `reverse`를 사용할 수 있다.",
         "basis": "lexical_match",
         "context": "paragraph"
       }
@@ -4063,53 +4408,88 @@
         "line": 591
       },
       {
-        "block_id": "b000402",
+        "block_id": "b000367",
         "label": "image and canvas operations",
         "target": "IMAGE_CANVAS_OPERATIONS.md",
         "kind": "relative",
         "line": 597
       },
       {
-        "block_id": "b000384",
+        "block_id": "b000387",
         "label": "ARTBOARDS.md",
         "target": "ARTBOARDS.md",
         "kind": "relative",
         "line": 640
       },
       {
-        "block_id": "b000392",
+        "block_id": "b000395",
         "label": "게시 메타데이터",
         "target": "PUBLICATION_METADATA.md",
         "kind": "relative",
         "line": 648
       },
       {
-        "block_id": "b000396",
+        "block_id": "b000399",
         "label": "선택 채널과 레이어 관계",
         "target": "SELECTION_LAYER_RELATIONSHIPS.md",
         "kind": "relative",
         "line": 652
       },
       {
-        "block_id": "b000398",
+        "block_id": "b000401",
         "label": "레이어 콘텐츠 연산",
         "target": "LAYER_CONTENT_OPERATIONS.md",
         "kind": "relative",
         "line": 657
       },
       {
-        "block_id": "b000400",
+        "block_id": "b000403",
         "label": "레이어 편집 연산",
         "target": "LAYER_EDIT_OPERATIONS.md",
         "kind": "relative",
         "line": 661
+      },
+      {
+        "block_id": "b000405",
+        "label": "그룹 마스크",
+        "target": "LayerGroupMasks.md",
+        "kind": "relative",
+        "line": 665
+      },
+      {
+        "block_id": "b000405",
+        "label": "형식 1.47",
+        "target": "FORMAT.md",
+        "kind": "relative",
+        "line": 665
+      },
+      {
+        "block_id": "b000411",
+        "label": "IISC 1.48",
+        "target": "FORMAT.md",
+        "kind": "relative",
+        "line": 671
+      },
+      {
+        "block_id": "b000417",
+        "label": "IISC 1.49",
+        "target": "FORMAT.md",
+        "kind": "relative",
+        "line": 677
+      },
+      {
+        "block_id": "b000423",
+        "label": "IISC 1.50",
+        "target": "FORMAT.md",
+        "kind": "relative",
+        "line": 683
       }
     ],
     "tables": []
   },
   "provenance": {
-    "generator": "workspace-docs",
-    "version": "1.0.0-compatible",
+    "generator": "codex-document-projection",
+    "version": "1.0.0",
     "profile": "lossless-blocks-v1",
     "derived": true
   }

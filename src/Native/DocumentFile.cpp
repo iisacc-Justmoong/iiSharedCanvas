@@ -1120,8 +1120,11 @@ DocumentFileResult DocumentFile::editLayerPropertiesImpl(
         const auto desiredVersion=m_impl->document.formatVersion;
         const bool changesRecordStructure = desiredVersion.major != candidate.savedVersion.major ||
             desiredVersion.minor != candidate.savedVersion.minor;
+        // Supply the old version separately because the current and previous
+        // document are the same borrowed object. The encoder can then rewrite
+        // format-dependent records without materializing unchanged media.
         auto after = detail::encodeDocumentRecords(m_impl->document, &m_impl->document,
-                                                    m_impl->limits, true);
+                                                    m_impl->limits, true, {}, &candidate.savedVersion);
         requireEncoding(after.error);
         const auto resources = detail::workingResourceTotals(m_impl->document, m_impl->limits);
         requireEncoding(resources.error);

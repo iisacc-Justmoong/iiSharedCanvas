@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/LayerGroupMasks.md",
-    "sha256": "87da24a3ed84912104c76f382fa3e26d6e4dcc264f708481cb0959557bde9af4",
-    "bytes": 3039,
-    "line_count": 17,
+    "sha256": "4c505546ca0293a1699cb3600c9af20c1ebf359bc1a3fe23cdd3dbca7713d355",
+    "bytes": 4634,
+    "line_count": 25,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -137,11 +137,114 @@
       "raw": "\n"
     },
     {
-      "id": "b000017",
       "kind": "paragraph",
       "start_line": 17,
       "end_line": 17,
-      "raw": "검증: macOS arm64의 iiSDKBuilder 전체 빌드와 147개 헤드리스 자동 검사, 설치 스테이징 소비자 1개 검사가 통과했다. Windows x64와 Linux x86-64는 라이브러리와 관련 검사 실행 파일을 교차 빌드했으며 대상에서 실행하지 않았다.\n"
+      "raw": "이전 누적판 검증: macOS arm64의 iiSDKBuilder 전체 빌드와 147개 헤드리스 자동 검사, 설치 스테이징 소비자 1개 검사가 통과했다. Windows x64와 Linux x86-64는 라이브러리와 관련 검사 실행 파일을 교차 빌드했으며 대상에서 실행하지 않았다.\n",
+      "id": "b000017"
+    },
+    {
+      "id": "b000018",
+      "kind": "blank",
+      "start_line": 18,
+      "end_line": 18,
+      "raw": "\n"
+    },
+    {
+      "kind": "heading",
+      "start_line": 19,
+      "end_line": 19,
+      "raw": "## 독립 벡터 마스크와 분리 합성\n",
+      "level": 2,
+      "title": "독립 벡터 마스크와 분리 합성",
+      "id": "b000019"
+    },
+    {
+      "id": "b000020",
+      "kind": "blank",
+      "start_line": 20,
+      "end_line": 20,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 21,
+      "end_line": 21,
+      "raw": "형식 1.47의 그룹은 기존 희소 래스터 마스크와 독립적인 벡터 자산 참조를 가질 수 있다. 벡터 마스크의 변환은 문서 좌표이며 그룹에 단일 레이어 변환이 없으므로 `linkedToLayer`는 거짓이어야 한다. 자산은 문서가 소유하며 레이어·다른 그룹·작업 경로와 공유할 수 있다. 참조 계산과 그룹 잠금은 이 소유 관계를 반영한다. 래스터와 벡터가 함께 활성화되면 커버리지를 곱하며 중첩 그룹과 분리 렌더 배치도 같은 합성을 사용한다.\n",
+      "id": "b000021"
+    },
+    {
+      "id": "b000022",
+      "kind": "blank",
+      "start_line": 22,
+      "end_line": 22,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 23,
+      "end_line": 23,
+      "raw": "그룹 및 캔버스 변형과 이력 재생은 두 마스크 변환을 함께 보존한다. C++ `LayerGroupTree::setVectorMask`는 분리된 관계 값을 만들고 문서 게시 시 자산·형식·매개변수를 검증한다. Python `set_group_vector_mask`는 그룹 잠금을 검사한 뒤 이력으로 게시한다. 벡터 마스크를 보존할 수 없는 이전 형식 출력은 거부한다.\n",
+      "id": "b000023"
+    },
+    {
+      "id": "b000024",
+      "kind": "blank",
+      "start_line": 24,
+      "end_line": 24,
+      "raw": "\n"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 25,
+      "end_line": 25,
+      "raw": "현재 1.47 소스의 macOS 집중 검사 7/7은 그룹 래스터·벡터 마스크, Python, IISC 및 분리 합성을 검증했다. 전체 SDK 회귀는 161/163이다. 8K 성장 문서의 스냅샷 시간 초과는 다른 빌드와 제품 회귀가 끝난 뒤 기존 검사의 단독 재실행에서 통과했으며, 원래 전체 실행의 실패 기록은 유지한다. 기존 NativeColorPython 직렬화 바이트 비교 실패도 유지한다. Windows x64와 Linux x86-64 라이브러리는 교차 빌드했으며 대상 OS 실행은 하지 않았다.\n",
+      "id": "b000025"
     }
-  ]
+  ],
+  "outline": [
+    {
+      "block_id": "b000001",
+      "parent_id": null,
+      "level": 1,
+      "title": "레이어 그룹 마스크 계약",
+      "anchor": "레이어-그룹-마스크-계약",
+      "start_line": 1
+    },
+    {
+      "block_id": "b000019",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "독립 벡터 마스크와 분리 합성",
+      "anchor": "독립-벡터-마스크와-분리-합성",
+      "start_line": 19
+    }
+  ],
+  "indexes": {
+    "directive_candidates": [
+      {
+        "block_id": "b000013",
+        "line": 13,
+        "text": "빈 마스크 그룹도 같은 부모의 기준 레이어 바로 위에 표시될 수 있어야 한다. 기준은 안정적인 레이어 ID이며 문서 관계에서 검증한다. 기준이 삭제되거나 다른 부모로 이동하면 잘못된 참조를 남기지 않는다. 그룹에 실제 자식이 생기면 자식의 문서 순서가 표시와 합성 순서를 결정한다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000023",
+        "line": 23,
+        "text": "그룹 및 캔버스 변형과 이력 재생은 두 마스크 변환을 함께 보존한다. C++ `LayerGroupTree::setVectorMask`는 분리된 관계 값을 만들고 문서 게시 시 자산·형식·매개변수를 검증한다. Python `set_group_vector_mask`는 그룹 잠금을 검사한 뒤 이력으로 게시한다. 벡터 마스크를 보존할 수 없는 이전 형식 출력은 거부한다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      }
+    ],
+    "commands": [],
+    "links": [],
+    "tables": []
+  },
+  "provenance": {
+    "generator": "codex-document-projection",
+    "version": "1.0.0",
+    "profile": "lossless-blocks-v1",
+    "derived": true
+  }
 }

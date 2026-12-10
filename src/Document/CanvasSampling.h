@@ -18,6 +18,10 @@ IISHAREDCANVAS_EXPORT LayerSample sampleLayerAt(
 // Exact floor conversion between rational rates; nullopt outside the clip or at transparent EOF.
 IISHAREDCANVAS_EXPORT std::optional<FrameIndex> videoFrameIndexAt(
     const Document &document, const VideoLayer &layer, FrameIndex frame) noexcept;
+// Borrow an independently edited raster only for the requested exposed frame.
+// The caller owns the document and must serialize mutation against this read.
+IISHAREDCANVAS_EXPORT const RasterAsset *videoFrameOverrideAt(
+    const Document &document, const VideoLayer &layer, FrameIndex frame) noexcept;
 IISHAREDCANVAS_EXPORT const RasterLayer *resolveVideoFrameAt(
     const Document &document, const VideoLayer &layer, FrameIndex frame) noexcept;
 

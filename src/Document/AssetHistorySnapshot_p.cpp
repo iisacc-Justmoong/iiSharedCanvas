@@ -54,10 +54,18 @@ AssetHistorySnapshot::Code AssetHistorySnapshot::capture(
         return Code::None;
     };
     if (const auto *bitmap=std::get_if<RasterAsset>(&asset)) {
-        const auto &[id,pixels]=*bitmap;
-        if (!add(bytes,id.size(),budget)) return Code::BudgetExceeded;
-        Bitmap value; value.id=id;
-        if (const auto result=capturePixels(pixels,value.pixels); result!=Code::None) return result;
+        if (!add(bytes,bitmap->id.size(),budget) ||
+            (bitmap->scene3D && !add(bytes,bitmap->scene3D->size(),budget)) ||
+            (bitmap->nativeColor && (!add(bytes,bitmap->nativeColor->samples.size(),budget) ||
+                !addArray(bytes,bitmap->nativeColor->preview.size(),sizeof(std::uint32_t),budget))) ||
+            (bitmap->nativeMask && (!add(bytes,bitmap->nativeMask->samples.size(),budget) ||
+                !addArray(bytes,bitmap->nativeMask->preview.size(),sizeof(std::uint32_t),budget))) ||
+            (bitmap->textSource && (!add(bytes,sizeof(TextRasterSource),budget) ||
+                !add(bytes,bitmap->textSource->text.size(),budget) || !add(bytes,bitmap->textSource->fontFamily.size(),budget)))) return Code::BudgetExceeded;
+        Bitmap value; value.id=bitmap->id; value.scene3D=bitmap->scene3D;
+        value.nativeColor=bitmap->nativeColor;value.nativeMask=bitmap->nativeMask;
+        value.textSource=bitmap->textSource;
+        if (const auto result=capturePixels(bitmap->pixels,value.pixels); result!=Code::None) return result;
         candidate.value_=std::move(value);
     } else if (const auto *chunks=std::get_if<ChunkedRasterAsset>(&asset)) {
         const auto &[id,inputChunks]=*chunks;
@@ -147,7 +155,15 @@ bool AssetHistorySnapshot::matches(const Asset &asset) const noexcept {
     };
     if (const auto *a=std::get_if<Bitmap>(&value_)) {
         const auto *b=std::get_if<RasterAsset>(&asset);
-        return b && a->id==b->id && samePixels(a->pixels,b->pixels);
+        const bool sameScene=b && (a->scene3D==b->scene3D ||
+            (a->scene3D && b->scene3D && *a->scene3D==*b->scene3D));
+        const bool sameColor=b && (a->nativeColor==b->nativeColor ||
+            (a->nativeColor && b->nativeColor && *a->nativeColor==*b->nativeColor));
+        const bool sameMask=b && (a->nativeMask==b->nativeMask ||
+            (a->nativeMask && b->nativeMask && *a->nativeMask==*b->nativeMask));
+        const bool sameText=b && (a->textSource==b->textSource ||
+            (a->textSource && b->textSource && *a->textSource==*b->textSource));
+        return b && a->id==b->id && sameScene && sameColor && sameMask && sameText && samePixels(a->pixels,b->pixels);
     }
     if (const auto *a=std::get_if<Chunked>(&value_)) {
         const auto *b=std::get_if<ChunkedRasterAsset>(&asset);
@@ -211,7 +227,8 @@ Asset AssetHistorySnapshot::restore() const {
             out.pixels.insert(out.pixels.end(),saved.words[i],saved.words[i+1]);
         return out;
     };
-    if (const auto *bitmap=std::get_if<Bitmap>(&value_)) return RasterAsset{bitmap->id,restorePixels(bitmap->pixels)};
+    if (const auto *bitmap=std::get_if<Bitmap>(&value_))
+        return RasterAsset{bitmap->id,restorePixels(bitmap->pixels),bitmap->scene3D,bitmap->nativeColor,bitmap->nativeMask,bitmap->textSource};
     if (const auto *chunks=std::get_if<Chunked>(&value_)) {
         ChunkedRasterAsset out; out.id=chunks->id; out.chunks.reserve(chunks->chunks.size());
         for (const auto &chunk:chunks->chunks) out.chunks.push_back({chunk.column,chunk.row,restorePixels(chunk.pixels)});

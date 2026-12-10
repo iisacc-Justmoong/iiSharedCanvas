@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <limits>
 
 namespace iiSharedCanvas {
@@ -249,6 +250,16 @@ MediaBytesResult encodeBitmap(const RasterLayer &pixels, const BitmapExportOptio
         return result;
     }
     const auto format = normalizedFormat(QString::fromStdString(options.format));
+    std::optional<int> density;
+    if (options.pixelsPerInch) {
+        const auto value=std::round(*options.pixelsPerInch/.0254);
+        if (!std::isfinite(value) || value<1 || value>double(std::numeric_limits<int>::max()) ||
+            ((format=="jpeg" || format=="jpg") && *options.pixelsPerInch>65535)) {
+            result.result=error(MediaIoCode::InvalidArgument,"Print resolution cannot be represented by the bitmap encoder");
+            return result;
+        }
+        density=int(value);
+    }
     QByteArray nativeFormat;
     for (const auto &candidate : QImageWriter::supportedImageFormats()) {
         if (!vectorFormat(format) && normalizedFormat(QString::fromLatin1(candidate)) == format) {
@@ -257,7 +268,9 @@ MediaBytesResult encodeBitmap(const RasterLayer &pixels, const BitmapExportOptio
     }
     if (nativeFormat.isEmpty()) {
         if (options.extendedCodecs && bitmap_detail::isExtendedFormat(format)) {
-            return bitmap_detail::encodeExtended(pixels, format, options);
+            auto extended=bitmap_detail::encodeExtended(pixels, format, options);
+            if (extended.ok() && density) extended.result.warnings.emplace_back("The selected bitmap format may not retain print resolution");
+            return extended;
         }
         result.result = error(MediaIoCode::UnsupportedFormat, "requested bitmap writer is not available");
         return result;
@@ -309,6 +322,11 @@ MediaBytesResult encodeBitmap(const RasterLayer &pixels, const BitmapExportOptio
     if (QSet<QString>{"pbm", "pgm", "wbmp", "xbm"}.contains(format)) {
         result.result.warnings.emplace_back("color reduced to grayscale or monochrome for the selected bitmap format");
     }
+    if (density) {
+        image.setDotsPerMeterX(*density);image.setDotsPerMeterY(*density);
+        if (!QSet<QString>{"png", "jpeg", "jpg", "tiff", "tif"}.contains(format))
+            result.result.warnings.emplace_back("The selected bitmap format may not retain print resolution");
+    }
     // QImageWriter::setText normalizes whitespace. Image text preserves exact
     // multiline generation parameters through the PNG handler instead.
     for (const auto &entry : options.text) {
@@ -346,7 +364,8 @@ MediaIoResult exportBitmapFrame(const Document &document, FrameIndex frame, cons
     if (!rendered.ok()) { return {MediaIoCode::InvalidArgument, rendered.message, {}}; }
     auto result = checkExtent({rendered.pixels.width,rendered.pixels.height}, options.limits);
     if (!result.ok()) { return result; }
-    return exportBitmap(rendered.pixels, path, options);
+    auto output=options;if (!output.pixelsPerInch) output.pixelsPerInch=document.pixelsPerInch;
+    return exportBitmap(rendered.pixels, path, output);
 }
 
 } // namespace iiSharedCanvas

@@ -81,6 +81,47 @@ void arrangement()
            layerProperties(value.layers.back()).id=="d",
            "an arrangement is one reversible document history command");
 }
+// Empty rows and populated groups share one stack, one format contract and
+// one history entry. These checks exercise observable order rather than the
+// implementation's particular anchor representation.
+void groupRowArrangement()
+{
+    auto value=document();
+    expect(value.relations.groups.insert({"g","Group","",LayerGroupMode::PassThrough,true}) &&
+           value.relations.groups.assign("b","g") && value.relations.groups.assign("c","g") &&
+           value.relations.groups.insert({"x","Empty X","",LayerGroupMode::PassThrough,true}) &&
+           value.relations.groups.insert({"y","Empty Y","",LayerGroupMode::PassThrough,true}) &&
+           value.relations.groups.setEmptyGroupAnchor("x","g") &&
+           value.relations.groups.setEmptyGroupAnchor("y","x"),"prepare ordered empty groups");
+    const auto initial=std::vector<std::string>{"a","g","x","y","d","e"};
+    expect(validate(value).ok() && layerGroupChildren(value,{})==initial,"group rows have the expected initial order");
+    DocumentHistory history(value);
+    auto forward=LayerArrangementPlanner{}(value,std::vector<std::string>{"x"},LayerArrangement::Forward);
+    const auto swapped=std::vector<std::string>{"a","g","y","x","d","e"};
+    expect(forward.ok() && forward.relations.has_value() && history.applyLayerArrangement(std::move(forward)).changed &&
+           layerGroupChildren(value,{})==swapped,"an empty group moves across another group atomically");
+    const auto bytes=encodeIisc(value);
+    const auto decoded=bytes.ok() ? decodeIisc(bytes.bytes) : IiscDecodeResult{};
+    expect(decoded.ok() && layerGroupChildren(decoded.document,{})==swapped,
+           "group-to-group anchors survive serialization");
+    auto old=value;old.formatVersion.minor=45;
+    expect(!encodeIisc(old).ok(),"an older format rejects group-to-group anchors");
+    expect(history.undo().changed && layerGroupChildren(value,{})==initial &&
+           history.redo().changed && layerGroupChildren(value,{})==swapped,
+           "empty group order is restored by one undo and redo");
+    auto front=LayerArrangementPlanner{}(value,std::vector<std::string>{"g","d"},LayerArrangement::Front);
+    expect(front.ok() && history.applyLayerArrangement(std::move(front)).changed &&
+           layerGroupChildren(value,{})==std::vector<std::string>({"a","y","x","e","g","d"}) &&
+           layerProperties(value.layers[2]).id=="b" && layerProperties(value.layers[3]).id=="c",
+           "mixed selected groups and layers move as indivisible rows");
+    auto locked=value;locked.relations.locks.setGroup("x",LayerLock::Structure);
+    expect(!LayerArrangementPlanner{}(locked,std::vector<std::string>{"y"},LayerArrangement::Forward).ok(),
+           "a structural lock protects an empty group crossed by another row");
+    auto cyclic=value;
+    cyclic.relations.groups.setEmptyGroupAnchor("x","y");
+    cyclic.relations.groups.setEmptyGroupAnchor("y","x");
+    expect(!validate(cyclic).ok(),"cyclic group anchors are rejected");
+}
 void layout()
 {
     const std::vector<LayerGeometry> geometry{{"a",{0,0,4,2}},{"b",{8,3,2,5}},{"c",{20,1,8,1}}};
@@ -367,5 +408,5 @@ void transactions()
 }
 int main()
 {
-    arrangement(); layout(); durableLayout(); legacyVectorUpgrade(); combinations(); transactions(); return failures ? 1 : 0;
+    arrangement(); groupRowArrangement(); layout(); durableLayout(); legacyVectorUpgrade(); combinations(); transactions(); return failures ? 1 : 0;
 }

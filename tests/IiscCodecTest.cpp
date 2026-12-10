@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <iostream>
+#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
@@ -657,6 +658,17 @@ int main()
                                         knownId.end());
     expect(idPosition != invalidUtf8Payload.end(),
            "test fixture must contain its canonical UTF-8 asset id");
+    // Locate the tag relative to its encoded string rather than depending on
+    // optional header fields added by newer format revisions.
+    if (idPosition != invalidUtf8Payload.end() &&
+        std::distance(invalidUtf8Payload.begin(), idPosition) >= 5) {
+        auto unknownActualTag = encoded.bytes;
+        const auto offset = static_cast<std::size_t>(std::distance(invalidUtf8Payload.begin(), idPosition));
+        unknownActualTag[offset - 5] = 0xffU;
+        refreshPayloadChecksum(unknownActualTag);
+        expect(decodeIisc(unknownActualTag).error.code == IiscErrorCode::InvalidData,
+               "an unknown asset tag must be rejected before its identifier is read");
+    }
     if (idPosition != invalidUtf8Payload.end()) {
         *idPosition = 0xc0U;
         *(idPosition + 1) = 0xafU;
@@ -832,5 +844,84 @@ int main()
            std::get<ChunkedRasterAsset>(sparse.assets.front()).chunks.front().pixels.pixels.data() == chunkPixels,
            "chunk presence changes must retain unrelated pixel allocations");
 
+    {
+        // Conditioning layers use keyframed bitmap representations but do
+        // not own DynamicBitmapLayer's optional original-video records.
+        Document animated;
+        animated.extent={2,2};animated.timeline.frameCount=2;
+        animated.assets.emplace_back(CannyAsset{"canny-a",{2,2},{0,1,0,1}});
+        animated.assets.emplace_back(CannyAsset{"canny-b",{2,2},{1,0,1,0}});
+        animated.assets.emplace_back(RasterAsset{"semantic-a",makeRasterLayer(2,2,0xff000000U)});
+        animated.assets.emplace_back(RasterAsset{"semantic-b",makeRasterLayer(2,2,0xff010101U)});
+        animated.assets.emplace_back(RasterAsset{"pixels-a",makeRasterLayer(2,2,0xff123456U)});
+        animated.assets.emplace_back(RasterAsset{"pixels-b",makeRasterLayer(2,2,0xff654321U)});
+        CannyLayer canny; canny.properties={"canny","Canny"}; canny.source=KeyframedSource{{0,1}};
+        SemanticSegmentLayer semantic;semantic.properties={"semantic","Semantic"};
+        semantic.source=KeyframedSource{{0,1}};semantic.segmentation.taxonomy.id="classes";
+        SemanticClass category;category.id=1;category.key="person";category.name="Person";
+        semantic.segmentation.taxonomy.classes={category};
+        SemanticRegion region;region.id=1;region.classId=1;region.maskColor=0xff010101U;
+        semantic.segmentation.regions={region};
+        animated.layers.emplace_back(std::move(canny));animated.layers.emplace_back(std::move(semantic));
+        animated.layers.emplace_back(DynamicBitmapLayer{{"pixels","Pixels"},KeyframedSource{{0,1}}});
+        animated.frames={{0,{{"canny","canny-a"},{"pixels","pixels-a"},{"semantic","semantic-a"}}},
+                         {1,{{"canny","canny-b"},{"pixels","pixels-b"},{"semantic","semantic-b"}}}};
+        for (const auto minor:{37,40,static_cast<int>(CurrentFormatMinor)}) {
+            animated.formatVersion={CurrentFormatMajor,static_cast<std::uint16_t>(minor)};
+            const auto encoded=encodeIisc(animated);
+            const auto decoded=encoded.ok() ? decodeIisc(encoded.bytes) : IiscDecodeResult{};
+            if (!encoded.ok() || !decoded.ok())
+                std::cerr << "conditioning format 1." << minor << ": "
+                          << (encoded.ok() ? decoded.error.message : encoded.error.message) << '\n';
+            expect(encoded.ok() && decoded.ok() &&
+                   encodeIisc(decoded.document).bytes==encoded.bytes &&
+                   resolveAssetAt(decoded.document,*findLayer(decoded.document,"canny"),1) &&
+                   resolveAssetAt(decoded.document,*findLayer(decoded.document,"semantic"),1),
+                   "keyframed conditioning and artwork must round trip without consuming each other's records");
+        }
+    }
+    {
+        // The format must preserve independent ink definitions and mask
+        // precision across both a full save and a cross-version history edit.
+        std::vector<std::uint8_t> profile(132);profile[3]=132;
+        profile[36]='a';profile[37]='c';profile[38]='s';profile[39]='p';
+        Document multi;multi.extent={1,1};multi.formatVersion={1,44};
+        DocumentColorEncoding encoding;encoding.model=DocumentColorModel::Multichannel;
+        encoding.depth=DocumentSampleDepth::U16;
+        encoding.working={"working",profile};encoding.preview={"preview",profile};
+        encoding.channels={{DocumentChannelKind::Spot,"Cyan",{55,-30,-40},{{0,0},{1,1}}},
+                           {DocumentChannelKind::Alpha,"Selection",{}, {}}};
+        multi.colorEncoding=encoding;
+        RasterAsset color{"color",makeRasterLayer(1,1,0xff123456U)};
+        color.nativeColor=std::make_shared<const NativeRasterColor>(NativeRasterColor{
+            false,{0x34,0x12,0xab,0xcd},color.pixels.pixels});
+        RasterAsset mask{"mask",makeRasterLayer(1,1,0x60808080U)};
+        mask.nativeMask=std::make_shared<const NativeMaskCoverage>(NativeMaskCoverage{
+            DocumentSampleDepth::U16,{0x80,0x80},mask.pixels.pixels});
+        multi.assets.emplace_back(std::move(color));multi.assets.emplace_back(std::move(mask));
+        LayerProperties properties{"layer","Layer"};LayerMask descriptor;descriptor.assetId="mask";
+        properties.appearance.rasterMask=descriptor;
+        multi.layers.emplace_back(StaticBitmapLayer{properties,StaticSource{"color"}});
+        const auto encoded=encodeIisc(multi);
+        const auto decoded=encoded.ok() ? decodeIisc(encoded.bytes) : IiscDecodeResult{};
+        expect(encoded.ok() && decoded.ok() && decoded.document.colorEncoding==multi.colorEncoding &&
+               findRasterAsset(decoded.document,"color") && findRasterAsset(decoded.document,"color")->nativeColor &&
+               *findRasterAsset(decoded.document,"color")->nativeColor==*findRasterAsset(multi,"color")->nativeColor &&
+               findRasterAsset(decoded.document,"mask") && findRasterAsset(decoded.document,"mask")->nativeMask &&
+               *findRasterAsset(decoded.document,"mask")->nativeMask==*findRasterAsset(multi,"mask")->nativeMask,
+               "multichannel and native mask data must survive a complete IISC save");
+        auto old=multi;old.formatVersion={1,42};old.colorEncoding->model=DocumentColorModel::Rgb;
+        old.colorEncoding->channels.clear();
+        auto* oldColor=findRasterAsset(old,"color");
+        oldColor->nativeColor=std::make_shared<const NativeRasterColor>(NativeRasterColor{
+            false,{0x34,0x12,0x78,0x56,0xbc,0x9a},oldColor->pixels.pixels});
+        findRasterAsset(old,"mask")->nativeMask.reset();
+        const auto forward=encodeIiscEdit(old,multi),backward=encodeIiscEdit(multi,old);
+        auto replay=old;
+        expect(forward.ok() && backward.ok() && applyIiscEdit(replay,forward.bytes).code==IiscErrorCode::None &&
+               encodeIisc(replay).bytes==encoded.bytes && applyIiscEdit(replay,backward.bytes).code==IiscErrorCode::None &&
+               encodeIisc(replay).bytes==encodeIisc(old).bytes,
+               "IISC edits must add and remove native color and mask tags when crossing format versions");
+    }
     return failures == 0 ? 0 : 1;
 }

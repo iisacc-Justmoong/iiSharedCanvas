@@ -89,6 +89,8 @@ Markdown is the maintained human source. Agent JSON is a structured, source-trac
 
 [QOI 네이티브 코덱](NATIVE_QOI.md) ([agent JSON](NATIVE_QOI.agent.json)).
 
-레이어 그룹 마스크: [계약](LayerGroupMasks.md), [에이전트 JSON](LayerGroupMasks.agent.json).
+레이어 그룹의 래스터·벡터 마스크와 형식 1.47: [계약](LayerGroupMasks.md), [에이전트 JSON](LayerGroupMasks.agent.json).
 
 [원본 비디오 프레임 편집](VIDEO_SOURCE_FRAME_EDITS.md)과 [에이전트 계약](VIDEO_SOURCE_FRAME_EDITS.agent.json)은 형식, 원본 보존과 이력 및 검증 범위를 설명한다.
+
+레이어 기반 슬라이스의 예정 계약: [명세](LAYER_BASED_SLICES.md), [에이전트 JSON](LAYER_BASED_SLICES.agent.json).

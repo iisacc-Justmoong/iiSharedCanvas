@@ -4,7 +4,9 @@
 #include "iiSharedCanvas/Export.h"
 
 #include <span>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace iiSharedCanvas {
@@ -23,7 +25,9 @@ struct LayerLayoutResult {
     [[nodiscard]] bool ok() const noexcept { return error.empty(); }
 };
 
-enum class LayerArrangement { Forward, Backward, Front, Back };
+// Reverse exchanges selected sibling positions while leaving unselected rows
+// fixed. Existing numeric values stay stable for native and Python clients.
+enum class LayerArrangement { Forward, Backward, Front, Back, Reverse };
 enum class LayerAlignment { Left, Center, Right, Top, Middle, Bottom };
 enum class LayerAxis { Horizontal, Vertical };
 enum class LayerDistribution { Centers, Gaps };
@@ -32,11 +36,22 @@ enum class LayerDistribution { Centers, Gaps };
 struct LayerArrangementResult {
     std::vector<std::string> order;
     std::string error;
+    // Empty-group anchors may also change. When present, the caller must
+    // publish this detached value atomically with order as one history edit.
+    std::optional<SelectionLayerRelations> relations;
     [[nodiscard]] bool ok() const noexcept { return error.empty(); }
 };
 
-// Computes a stable layer-order plan from borrowed document state. Each direct
-// group is arranged independently and nested groups move as indivisible units.
+// Return direct child row IDs in bottom-to-top order, including empty groups.
+// The caller supplies a validated immutable document and owns the result.
+// Invalid parents or unresolvable anchors return an empty result.
+[[nodiscard]] IISHAREDCANVAS_EXPORT std::vector<std::string> layerGroupChildren(
+    const Document &document,std::string_view parent);
+
+// Computes a stable layer-order plan from borrowed document state. Selection
+// IDs may denote layers or groups, including empty groups; each selected group
+// moves as one indivisible unit. Direct scopes are arranged independently;
+// Reverse exchanges only selected sibling slots within each direct scope.
 // The caller keeps the input unchanged for the call and owns publication.
 // Results that violate group, clipping or structural-lock contracts are errors.
 class IISHAREDCANVAS_EXPORT LayerArrangementPlanner final {

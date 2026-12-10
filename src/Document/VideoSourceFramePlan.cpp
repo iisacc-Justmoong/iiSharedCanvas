@@ -53,6 +53,19 @@ VideoSourceFrameEditResult VideoSourceFramePlanner::execute(const Document &docu
             const auto value=result.frames[offset];
             result.frames.insert(result.frames.begin()+offset+1,value);
         } else result.frames.erase(result.frames.begin()+offset);
+        // Edits follow their display frames. Duplicates initially share an
+        // immutable raster and the next paint operation detaches the target.
+        result.editedFrames.reserve(layer->playback.editedFrames.size()+1);
+        for (const auto &entry:layer->playback.editedFrames) {
+            if (operation==VideoSourceFrameOperation::insertBlank) {
+                result.editedFrames.push_back({FrameIndex(entry.offset+(entry.offset>=offset)),entry.assetId});
+            } else if (operation==VideoSourceFrameOperation::duplicate) {
+                result.editedFrames.push_back({FrameIndex(entry.offset+(entry.offset>offset)),entry.assetId});
+                if (entry.offset==offset) result.editedFrames.push_back({FrameIndex(entry.offset+1),entry.assetId});
+            } else if (entry.offset!=offset) {
+                result.editedFrames.push_back({FrameIndex(entry.offset-(entry.offset>offset)),entry.assetId});
+            }
+        }
         result.range=range;
         if (inserting) ++result.range.lastFrame; else --result.range.lastFrame;
         result.timelineFrameCount=inserting

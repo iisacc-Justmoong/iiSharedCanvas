@@ -1,6 +1,7 @@
 #include "Layered/PsdParser_p.hpp"
 #include "Layered/BlendModeMapping_p.hpp"
 #include "Layered/PsdPixelAspect_p.hpp"
+#include "Serialization/IiscCodec.h"
 
 #include "Native/Media_p.hpp"
 
@@ -150,20 +151,57 @@ void additionalLayerData(Reader &extra, LayerRecord &record,
     }
 }
 
-std::optional<DocumentPixelAspectRatio> imageResources(Reader &resources, const LayeredDocumentImportOptions &options, MediaIoResult &result)
+// Both values belong to the imported document; unrecorded metadata stays absent.
+struct ImageResourceMetadata {
+    std::optional<DocumentPixelAspectRatio> pixelAspect;std::optional<double> pixelsPerInch;
+    bool guidesSeen=false;std::vector<DocumentGuide> guides;
+};
+ImageResourceMetadata imageResources(Reader &resources, const LayeredDocumentImportOptions &options, MediaIoResult &result)
 {
-    std::optional<DocumentPixelAspectRatio> pixelAspect;
+    ImageResourceMetadata metadata;
     while (resources.remaining()) {
         if (resources.key() != "8BIM") { invalid("PSD image resource signature is invalid"); }
         const auto id = resources.u16();
-        if (id != 1064) {
-            warning(result, "PSD image resources other than pixel aspect ratio are not retained in the imported canvas document");
+        if (id != 1064 && id != 1005 && id != 1032) {
+            warning(result, "Some PSD image resources are not retained in the imported canvas document");
         }
         const auto nameSize = resources.u8(); resources.take(nameSize);
         if ((nameSize + 1) & 1U) { resources.take(1); }
         const auto size = resources.u32(); const auto data = resources.take(size);
         if (size & 1U) { resources.take(1); }
-        if (id == 1039) {
+        if (id == 1005) {
+            if (metadata.pixelsPerInch) { invalid("PSD resolution resource is duplicated"); }
+            if (data.size() != 16) { invalid("PSD resolution resource has an invalid size"); }
+            Reader resolution(data);
+            const auto horizontal=resolution.u32(); const auto horizontalUnit=resolution.u16();
+            const auto widthUnit=resolution.u16(); const auto vertical=resolution.u32();
+            const auto verticalUnit=resolution.u16(); const auto heightUnit=resolution.u16();
+            if (!horizontal || !vertical || horizontalUnit<1 || horizontalUnit>2 || verticalUnit<1 || verticalUnit>2 ||
+                widthUnit<1 || widthUnit>5 || heightUnit<1 || heightUnit>5) {
+                invalid("PSD resolution resource contains invalid dimensions or units");
+            }
+            // Photoshop stores the fixed-point values in pixels/inch regardless
+            // of the two presentation-unit fields. The document owns one
+            // vertical density; preserve a distinct horizontal value as a warning.
+            metadata.pixelsPerInch=double(vertical)/65536.0;
+            if (horizontal!=vertical) warning(result,"PSD horizontal resolution differs and is not retained");
+        } else if (id == 1032) {
+            if (metadata.guidesSeen) invalid("PSD grid and guides resource is duplicated");
+            metadata.guidesSeen=true;Reader guides(data);
+            if (guides.u32()!=1) unsupported("Unsupported PSD guide resource version");
+            (void)guides.u32();(void)guides.u32();const auto count=guides.u32();
+            if (count>SerializationLimits{}.maximumGuides || std::uint64_t(count)*sizeof(DocumentGuide)>options.limits.maxDecodedBytes)
+                limited("PSD guides exceed the decoded metadata budget");
+            if (guides.remaining()!=std::uint64_t(count)*5) invalid("PSD guides resource has an invalid length");
+            metadata.guides.reserve(count);
+            for (std::uint32_t i=0;i<count;++i) {
+                const auto position=guides.u32();const auto direction=guides.u8();
+                if (direction>1) invalid("PSD guide direction is invalid");
+                metadata.guides.push_back({options.idPrefix+"-guide-"+std::to_string(i),
+                    direction==0 ? GuideOrientation::Vertical : GuideOrientation::Horizontal,double(position)/32.,{}});
+            }
+            warning(result,"PSD grid spacing and guide identifiers are not retained");
+        } else if (id == 1039) {
             if (size > options.limits.maxDecodedBytes || data.size() > std::size_t(std::numeric_limits<std::ptrdiff_t>::max())) {
                 limited("PSD ICC profile exceeds the decoded-byte limit");
             }
@@ -172,7 +210,7 @@ std::optional<DocumentPixelAspectRatio> imageResources(Reader &resources, const 
             if (data.size() != 1 || data[0] > 1) { invalid("PSD ICC untagged-profile flag must be one Boolean byte"); }
             if (data[0] != 0) { unsupported("PSD intentionally untagged color data cannot be interpreted as sRGB"); }
         } else if (id == 1064) {
-            if (pixelAspect) { invalid("PSD pixel aspect resource is duplicated"); }
+            if (metadata.pixelAspect) { invalid("PSD pixel aspect resource is duplicated"); }
             Reader aspect(data);
             const auto version = aspect.u32();
             const auto high = aspect.u32(), low = aspect.u32();
@@ -180,12 +218,12 @@ std::optional<DocumentPixelAspectRatio> imageResources(Reader &resources, const 
             const auto parsed = psdPixelAspect(high, low);
             if (parsed.error == PsdAspectError::Invalid) { invalid("PSD pixel aspect ratio must be finite and positive"); }
             if (parsed.error == PsdAspectError::Unsupported) { unsupported("PSD pixel aspect ratio cannot be represented"); }
-            pixelAspect = parsed.ratio;
+            metadata.pixelAspect = parsed.ratio;
         } else if (id == 1065 || id == 1075 || id == 1078) {
             unsupported("PSD layer comps and timeline metadata are not supported");
         }
     }
-    return pixelAspect;
+    return metadata;
 }
 
 RasterBlendMode blendMode(std::string_view key)
@@ -309,7 +347,7 @@ Document parse(std::span<const std::uint8_t> bytes, const LayeredDocumentImportO
     const auto depth = file.u16(), mode = file.u16();
     if (depth != 8 || mode != 3) { unsupported("Only 8-bit RGB layered PSD documents are supported"); }
     if (file.u32() != 0) { invalid("RGB PSD color-mode data must be empty"); }
-    auto resources = file.section(); const auto pixelAspect = imageResources(resources, options, result);
+    auto resources = file.section(); const auto metadata = imageResources(resources, options, result);
     auto layerAndMask = file.section();
     if (layerAndMask.remaining() == 0) { unsupported("PSD has no editable raster layers; composite fallback is disabled"); }
     auto info = layerAndMask.section();
@@ -403,7 +441,9 @@ Document parse(std::span<const std::uint8_t> bytes, const LayeredDocumentImportO
     validateMergedImage(file, width, height, compositeChannels);
 
     Document document; document.extent = {std::int32_t(width), std::int32_t(height)};
-    document.pixelAspectRatio = pixelAspect.value_or(DocumentPixelAspectRatio{});
+    document.pixelAspectRatio = metadata.pixelAspect.value_or(DocumentPixelAspectRatio{});
+    document.pixelsPerInch = metadata.pixelsPerInch;
+    document.relations.guides = metadata.guides;
     document.assets.resize(count); document.layers.resize(count);
     for (std::size_t index = 0; index < records.size(); ++index) {
         auto &record = records[index];
