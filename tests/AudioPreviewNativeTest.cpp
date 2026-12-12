@@ -51,7 +51,7 @@ int main()
     AudioImportOptions limited; limited.limits.maxDecodedBytes = 3;
     check(decodeAudioWav(wav, limited).result.code == MediaIoCode::LimitExceeded,
           "decoded WAV obeys byte limits");
-    const auto audioPath = pathText(temporary.path() / "voice 한글.wav");
+    const auto audioPath = pathText(temporary.path() / fs::path(u8"voice 한글.wav"));
     check(exportAudioWav(decoded.asset, audioPath).ok(), "WAV is published to a Unicode path");
     check(exportAudioWav(decoded.asset, audioPath).code == MediaIoCode::AlreadyExists,
           "WAV publication does not overwrite an existing file");
@@ -70,7 +70,7 @@ int main()
     check(renderDocumentPreview(document, {{4097, 2}}).result.code == MediaIoCode::LimitExceeded,
           "preview bounds enforce the allocation limit");
 
-    const auto snapshot = temporary.path() / "snapshot 한글.iisc";
+    const auto snapshot = temporary.path() / fs::path(u8"snapshot 한글.iisc");
     const auto serialized = encodeIisc(document);
     check(serialized.ok(), "preview snapshot fixture encodes");
     {

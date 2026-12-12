@@ -96,7 +96,7 @@ int run(const std::vector<std::string> &arguments)
     const auto encoded = encodeIisc(originalDocument);
     check(encoded.ok(), "legacy snapshot fixture encodes");
     const std::string bytes(reinterpret_cast<const char *>(encoded.bytes.data()), encoded.bytes.size());
-    const auto snapshot = temporary.path() / "source 한글.iisc";
+    const auto snapshot = temporary.path() / fs::path(u8"source 한글.iisc");
     provider::File::create(snapshot, bytes);
     const auto copy = temporary.path() / "copy.iisc";
     const auto copied = upgradeIiscFile(text(snapshot), text(copy));

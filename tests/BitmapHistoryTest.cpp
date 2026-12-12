@@ -5,6 +5,9 @@
 #include <File/DocumentFile.h>
 #include <Serialization/IiscCodec.h>
 #include <iiFileProviderNative.h>
+#ifdef _WIN32
+#include <iiFileProviderDatabase.h>
+#endif
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -419,17 +422,31 @@ void fileFailure()
     const auto stable = encodeIisc(*f.document()).bytes;
     const auto revision = f.revision();
     const auto retained = e.historyStatistics().retainedBytes;
+#ifdef _WIN32
+    // Windows does not permit renaming this directory while SQLite owns open
+    // handles. Use a competing transaction to reject the publication instead.
+    auto blocker = iiFileProvider::native::sql::Database::open(root / "original/work.iisc");
+    if (!blocker) { expect(false, "file failure: open competing database"); return; }
+    auto transaction = iiFileProvider::native::sql::Transaction::begin(*blocker, true);
+    if (!transaction) { expect(false, "file failure: acquire competing transaction"); return; }
+#else
     std::filesystem::rename(root / "original", root / "moved");
-    expect(!e.setPixel(2, 2, 0xffabcdef), "file failure: publication into moved database rejected");
+#endif
+    expect(!e.setPixel(2, 2, 0xffabcdef), "file failure: publication rejected");
     expect(f.revision() == revision && f.document() && encodeIisc(*f.document()).bytes == stable,
            "file failure: source and durable revision preserved");
     expect(e.historyStatistics().retainedBytes == retained &&
                e.historyStatistics().undoEntries == 1,
            "file failure: prepared cursor not installed");
+#ifdef _WIN32
+    expect(bool(transaction->rollback()), "file failure: release competing transaction");
+    const auto reopenPath = root / "original/work.iisc";
+#else
+    const auto reopenPath = root / "moved/work.iisc";
+#endif
     f.close();
     DocumentFile moved;
-    expect(moved.open((root / "moved/work.iisc").string()).ok(),
-           "file failure: moved database reopen");
+    expect(moved.open(reopenPath.string()).ok(), "file failure: database reopen");
     BitmapEditor read(moved, "paint");
     expect(read.pixelAt(1, 1) == 0xff123456 && read.pixelAt(2, 2) == 0,
            "file failure: rejected pixels not persisted");

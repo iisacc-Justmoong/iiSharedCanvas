@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/NATIVE.md",
-    "sha256": "b0e32c80780ced85b87f50c79a57c5b93abdd4edcb01a022203bc1e8823509f6",
-    "bytes": 34281,
-    "line_count": 402,
+    "sha256": "70dce6048b2d378f1dde198a6d2139a7910ed6aaadfe3bbc0e3992df3ed6e5ba",
+    "bytes": 35814,
+    "line_count": 420,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -976,6 +976,50 @@
       "start_line": 399,
       "end_line": 402,
       "raw": "`TiledMask::reframed`는 현재 도메인 내부의 사각형을 잘라 지정한 새 원점에\n배치한다. 암묵적 배경을 유지하며 원본은 변경하지 않는다. 도메인 전체의 원점\n이동은 타일 데이터를 공유하고, 부분 자르기는 표현된 타일에서 최대 16MP의\n픽셀을 검사한다. 그 한도나 타일 저장 예산을 넘으면 변경 없이 오류를 반환한다.\n"
+    },
+    {
+      "id": "b000134",
+      "kind": "blank",
+      "start_line": 403,
+      "end_line": 403,
+      "raw": "\n"
+    },
+    {
+      "id": "b000135",
+      "kind": "heading",
+      "start_line": 404,
+      "end_line": 404,
+      "raw": "## Windows 공유 구성의 할당 검사\n",
+      "level": 2,
+      "title": "Windows 공유 구성의 할당 검사"
+    },
+    {
+      "id": "b000136",
+      "kind": "blank",
+      "start_line": 405,
+      "end_line": 405,
+      "raw": "\n"
+    },
+    {
+      "id": "b000137",
+      "kind": "paragraph",
+      "start_line": 406,
+      "end_line": 415,
+      "raw": "MSVC의 Windows 공유 라이브러리는 실행 파일의 전역 `operator new`를 자동으로\n사용하지 않는다. 할당 계측이 필요한 네이티브 검사는 해당 검사 프로세스에서만\nCanvas와 로드된 PaintEngine DLL의 `malloc`·`free` 가져오기 함수를 검사 할당자에\n연결한다. `malloc` 실패는 null로 반환해 C 할당 계약을 지킨다. 이는 해당 DLL에서\n직접 호출한 C 할당도 포함하며 다른 DLL이나 전체 프로세스의 메모리 사용량을\n측정하지 않는다. 설치 파일과 제품 DLL은 변경하지 않는다. 별도 계약 검사는 양쪽\n라이브러리의 할당 관찰과 실패 전파, 선택된 DLL 경로를 확인한다. 설치된 공유 패키지를 사용하는\n파일 영역·네이티브 소비자 검사에도 같은 보조 코드를 연결한다. 정적 구성 및 다른\n플랫폼에는 이 Windows 전용 검사 보조 코드를 연결하지 않는다.\n현재 0.53 소스의 독립 소비자 검사는 같은 0.53 계열 설치 패키지를 요구한다.\n"
+    },
+    {
+      "id": "b000138",
+      "kind": "blank",
+      "start_line": 416,
+      "end_line": 416,
+      "raw": "\n"
+    },
+    {
+      "id": "b000139",
+      "kind": "paragraph",
+      "start_line": 417,
+      "end_line": 420,
+      "raw": "파일 검사 픽스처의 한글 이름은 UTF-8 경로로 명시해 Windows 활성 코드 페이지에\n의존하지 않는다. 비트맵 이력의 파일 게시 실패 검사는 Windows에서 열린 SQLite\n디렉터리를 이동하는 대신 경쟁 쓰기 트랜잭션을 사용하며, 거부 뒤 메모리 상태와\n디스크 내용을 다시 확인한다. 다른 플랫폼은 기존 디렉터리 이동 검사를 유지한다.\n"
     }
   ],
   "outline": [
@@ -1074,6 +1118,14 @@
       "title": "선택 영역 타일 마스크",
       "anchor": "선택-영역-타일-마스크",
       "start_line": 352
+    },
+    {
+      "block_id": "b000135",
+      "parent_id": "b000001",
+      "level": 2,
+      "title": "Windows 공유 구성의 할당 검사",
+      "anchor": "windows-공유-구성의-할당-검사",
+      "start_line": 404
     }
   ],
   "indexes": {
@@ -1341,6 +1393,34 @@
         "block_id": "b000133",
         "line": 400,
         "text": "배치한다. 암묵적 배경을 유지하며 원본은 변경하지 않는다. 도메인 전체의 원점",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000137",
+        "line": 407,
+        "text": "사용하지 않는다. 할당 계측이 필요한 네이티브 검사는 해당 검사 프로세스에서만",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000137",
+        "line": 411,
+        "text": "측정하지 않는다. 설치 파일과 제품 DLL은 변경하지 않는다. 별도 계약 검사는 양쪽",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000137",
+        "line": 414,
+        "text": "플랫폼에는 이 Windows 전용 검사 보조 코드를 연결하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000139",
+        "line": 418,
+        "text": "의존하지 않는다. 비트맵 이력의 파일 게시 실패 검사는 Windows에서 열린 SQLite",
         "basis": "lexical_match",
         "context": "paragraph"
       }
