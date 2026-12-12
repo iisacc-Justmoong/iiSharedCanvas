@@ -13,6 +13,9 @@ Windows의 Python 브리지 검사는 CMake가 선택한 공유 라이브러리 
 전달한다. Python의 DLL 검색과 자식 프로세스의 검색이 같은 빌드 의존성을 사용하며
 운영체제의 전역 환경 변수는 변경하지 않는다. 다른 플랫폼의 검사 실행 방식은
 유지한다.
+Windows 공개 헤더는 기존 `min`·`max` 매크로의 정의와 동작을 보존한다.
+타임라인 클립 뷰 함수는 공유 라이브러리와 소비자가 같은 DLL 연결 선언을 사용한다.
+Windows 매크로 컴파일 검사와 네이티브 타임라인 소비자 검사가 이 계약을 확인한다.
 
 네이티브 공개 API는 `Audio/AudioCodec.h`의 제한된 PCM16 WAV 바이트·파일
 입출력, `Camera/CameraRaw.h`의 센서 값과 검증, `Render/DocumentPreview.h`의

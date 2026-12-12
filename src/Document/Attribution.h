@@ -1,10 +1,18 @@
 #pragma once
 #include <string>
 #include <string_view>
+#ifdef _WIN32
+#pragma push_macro("min")
+#pragma push_macro("max")
+#endif
 #ifdef IISHAREDCANVAS_NATIVE_API
 #include <iiFileProviderNative.h>
 #else
 #include <iiFileProvider.h>
+#endif
+#ifdef _WIN32
+#pragma pop_macro("max")
+#pragma pop_macro("min")
 #endif
 
 namespace iiSharedCanvas {
