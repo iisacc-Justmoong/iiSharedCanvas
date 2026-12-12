@@ -152,6 +152,24 @@ void file(bool grow) {
     std::cout << "STAGED_FILE_ALLOCATION grow=" << grow << " rejected=" << rejected
               << " accepted=" << accepted << '\n' << std::flush;
 }
+
+void cancelWithoutAllocation(bool grow) {
+    auto document = fixture(grow); DocumentHistory history(document);
+    expect(history.setLayerName("layer", "Ink").changed && history.undo().changed,
+           "cancel allocation: establish redo");
+    const auto before = encodeIisc(document).bytes;
+    const std::array<std::uint32_t, 1> color{0xff112233};
+    const std::array patch{BitmapPatch{{{grow ? -3 : 3, grow ? -3 : 3}, 1, 1}, color}};
+    const auto mode = grow ? PixelPreviewCanvasMode::Grow : PixelPreviewCanvasMode::Clip;
+    expect(history.beginStagedPixelPreview("paint", mode).ok() && history.replacePixelPreview(patch).changed,
+           "cancel allocation: establish staged pixels");
+    fault::remaining = 0; fault::fired = false;
+    const auto cancelled = history.cancelPixelPreview();
+    fault::remaining = -1;
+    expect(cancelled.ok() && !fault::fired && !history.pixelPreviewActive() && history.canRedo() &&
+           encodeIisc(document).bytes == before,
+           "cancel allocation: staged cancel must not allocate or change the document and redo");
+}
 }
 int main(int argc, char **argv) {
     const bool memoryOnly = argc == 2 && std::string_view(argv[1]) == "--memory-only";
@@ -161,8 +179,10 @@ int main(int argc, char **argv) {
         return 2;
     }
     for (bool grow : {false, true}) {
-        if (!fileOnly)
+        if (!fileOnly) {
+            cancelWithoutAllocation(grow);
             for (auto operation : {Operation::Begin, Operation::Replace, Operation::Commit}) memory(grow, operation);
+        }
         if (!memoryOnly) file(grow);
     }
     return failures ? 1 : 0;

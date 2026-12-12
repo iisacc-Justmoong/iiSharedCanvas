@@ -100,11 +100,24 @@ void memory(Operation operation) {
         fault::remaining = -1;
         if (!result.ok()) {
             ++rejected; const auto now = h.statistics();
-            expect(fault::fired && encodeIisc(d).bytes == stable && d.authorship.revision() == revision &&
-                   now.undoEntries == stats.undoEntries && now.redoEntries == stats.redoEntries &&
-                   now.retainedBytes == stats.retainedBytes && h.strokeStorageBytes() == cache &&
-                   h.strokePendingHistoryBytes() == pending && sameBounds(h.strokeDirtyBounds(), dirty) &&
-                   h.strokeActive() == wasActive,
+            const bool sameDocument = encodeIisc(d).bytes == stable;
+            const bool sameRevision = d.authorship.revision() == revision;
+            const bool sameHistory = now.undoEntries == stats.undoEntries && now.redoEntries == stats.redoEntries &&
+                                     now.retainedBytes == stats.retainedBytes;
+            const bool sameCache = h.strokeStorageBytes() == cache;
+            const bool samePending = h.strokePendingHistoryBytes() == pending;
+            const bool sameDirty = sameBounds(h.strokeDirtyBounds(), dirty);
+            const bool sameActive = h.strokeActive() == wasActive;
+            if (!fault::fired || !sameDocument || !sameRevision || !sameHistory || !sameCache ||
+                !samePending || !sameDirty || !sameActive)
+                std::cerr << "allocation detail operation=" << int(operation) << " offset=" << offset
+                          << " fired=" << fault::fired << " document=" << sameDocument
+                          << " revision=" << sameRevision << " history=" << sameHistory
+                          << " cache=" << sameCache << " cache_before=" << cache
+                          << " cache_after=" << h.strokeStorageBytes() << " pending=" << samePending
+                          << " dirty=" << sameDirty << " active=" << sameActive << '\n';
+            expect(fault::fired && sameDocument && sameRevision && sameHistory && sameCache &&
+                   samePending && sameDirty && sameActive,
                    "allocation: failed operation preserves document, geometry, session and cursor");
         } else { ++accepted; expect(result.changed, "allocation: successful operation changes state"); }
         verifyOutcome(h, operation, result.ok());
