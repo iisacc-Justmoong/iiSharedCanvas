@@ -300,6 +300,9 @@ add_library(iiSharedCanvasCore ${IISHAREDCANVAS_LIBRARY_TYPE}
         src/Video/VideoCodec.h)
 add_library(iiSharedCanvas::Core ALIAS iiSharedCanvasCore)
 add_library(iiSharedCanvas ${IISHAREDCANVAS_LIBRARY_TYPE} src/Compatibility.cpp)
+if(WIN32 AND IISHAREDCANVAS_BUILD_SHARED)
+    set_target_properties(iiSharedCanvas PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+endif()
 if(IISHAREDCANVAS_BUILD_SHARED)
     foreach(canvas_target IN ITEMS iiSharedCanvas iiSharedCanvasCore)
         if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
@@ -604,6 +607,9 @@ if(BUILD_TESTING)
 
     add_executable(iiSharedCanvasTimelineProjectTest
             tests/TimelineProjectTest.cpp)
+    if(MSVC)
+        target_compile_options(iiSharedCanvasTimelineProjectTest PRIVATE /we4273)
+    endif()
     target_link_libraries(iiSharedCanvasTimelineProjectTest PRIVATE
             iiSharedCanvas::iiSharedCanvas)
     add_test(NAME iiSharedCanvas.TimelineProject

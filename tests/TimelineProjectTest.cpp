@@ -419,6 +419,17 @@ int main()
 {
     using namespace iiSharedCanvas;
 
+    TimelineVideoClip probe;
+    probe.properties.id = "export-probe";
+    const TimelineVideoClip &constProbe = probe;
+    const TimelineClipView mutableView(&probe);
+    const TimelineConstClipView constView(&constProbe);
+    expect(timelineClipKind(mutableView) == TimelineStreamKind::Video
+               && timelineClipKind(constView) == TimelineStreamKind::Video
+               && &timelineClipProperties(mutableView) == &probe.properties
+               && &timelineClipProperties(constView) == &constProbe.properties,
+           "mutable and const clip view functions must be usable by a shared-library consumer");
+
     TimelineProject project = makeProject();
     expect(validateTimelineProject(project).ok(),
            "a mixed video/audio/subtitle edit with two output formats must validate");
