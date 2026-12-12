@@ -10,8 +10,8 @@
   },
   "source": {
     "path": "NOTICE.md",
-    "sha256": "d39090302a89a1ba04ff447901da9432db8f0b72b8b306fe5137413102f198a2",
-    "bytes": 1386,
+    "sha256": "4f956fa013ae778b05353370b02de8a2db0052267da85e7606e45d35dad99986",
+    "bytes": 1407,
     "line_count": 23,
     "encoding": "utf-8",
     "language": "en"
@@ -23,11 +23,11 @@
   },
   "blocks": [
     {
-      "id": "b000001",
       "kind": "paragraph",
       "start_line": 1,
       "end_line": 1,
-      "raw": "SPDX-License-Identifier: MIT\n"
+      "raw": "SPDX-License-Identifier: Apache-2.0\n",
+      "id": "b000001"
     },
     {
       "id": "b000002",
@@ -51,11 +51,11 @@
       "raw": "\n"
     },
     {
-      "id": "b000005",
       "kind": "paragraph",
       "start_line": 5,
       "end_line": 5,
-      "raw": "iiSharedCanvas is licensed under the MIT License. The complete license text is included in LICENSE.\n"
+      "raw": "iiSharedCanvas is licensed under the Apache License 2.0. The complete license text is included in LICENSE.\n",
+      "id": "b000005"
     },
     {
       "id": "b000006",
@@ -65,11 +65,11 @@
       "raw": "\n"
     },
     {
-      "id": "b000007",
       "kind": "paragraph",
       "start_line": 7,
       "end_line": 8,
-      "raw": "This license matches the MIT license of the required iiPaintEngine\ndependency.\n"
+      "raw": "This license matches the Apache 2.0 license of the required iiPaintEngine\ndependency.\n",
+      "id": "b000007"
     },
     {
       "id": "b000008",
@@ -106,7 +106,7 @@
       {
         "block_id": "b000007",
         "line": 7,
-        "text": "This license matches the MIT license of the required iiPaintEngine",
+        "text": "This license matches the Apache 2.0 license of the required iiPaintEngine",
         "basis": "lexical_match",
         "context": "paragraph"
       },
@@ -123,7 +123,7 @@
     "tables": []
   },
   "provenance": {
-    "generator": "workspace-docs",
+    "generator": "codex-document-projection",
     "version": "1.0.0",
     "profile": "lossless-blocks-v1",
     "derived": true
