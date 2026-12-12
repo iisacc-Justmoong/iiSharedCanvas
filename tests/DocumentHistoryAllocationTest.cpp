@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
+#include <limits>
 #include <new>
 #include <string>
 
@@ -68,7 +69,11 @@ DocumentHistoryResult structure(DocumentHistory &history,Operation op) {
 }
 void memory(Operation operation) {
     std::size_t rejected=0, accepted=0;
-    for (std::ptrdiff_t allocation=0; allocation<(structural(operation)?256:128); ++allocation) {
+    const std::ptrdiff_t limit=structural(operation)?256:128;
+    for (std::ptrdiff_t index=0; index<=limit; ++index) {
+        // The number of platform allocations varies. Keep every failure probe
+        // and explicitly add a no-failure case even when the prefix is short.
+        const auto allocation=index==limit?std::numeric_limits<std::ptrdiff_t>::max():index;
         auto d=makeDocument(operation==Operation::Chunked);
         if (operation==Operation::InsertKeys || operation==Operation::RemoveKeys) dynamicLayer(d);
         DocumentHistory history(d);
@@ -194,7 +199,8 @@ void file() {
     std::filesystem::create_directories(parent);
     iiFileProvider::native::TemporaryDirectory temporary(parent);
     expect(temporary.isValid(),"file allocation: temporary directory");
-    constexpr std::array<std::ptrdiff_t,10> positions{0,1,3,8,16,32,64,96,128,256};
+    constexpr std::array<std::ptrdiff_t,11> positions{
+        0,1,3,8,16,32,64,96,128,256,std::numeric_limits<std::ptrdiff_t>::max()};
     std::size_t rejected=0,accepted=0;
     for (std::size_t i=0;i<positions.size();++i) {
         const auto path=(temporary.path()/("allocation-"+std::to_string(i)+".iisc")).string();
