@@ -120,7 +120,10 @@ void editsAndFile()
     expect(created.ok(), "create a working file with a linked asset");
     if (!created.ok()) return;
     auto snapshot = DocumentInfoSnapshotBuilder::build(file);
-    expect(snapshot && snapshot->storageRevision == file.revision() && snapshot->filePath == from.string(),
+    expect(snapshot && snapshot->storageRevision == file.revision() && snapshot->filePath &&
+           *snapshot->filePath == file.filePath() &&
+           std::filesystem::path(*snapshot->filePath).lexically_normal().make_preferred() ==
+               from.lexically_normal().make_preferred(),
            "snapshot reports file metadata and storage revision separately");
     DocumentHistory fileHistory(file);
     expect(fileHistory.replaceLinkedCanvasAsset(copy.asset).changed, "file-bound replacement persists");
