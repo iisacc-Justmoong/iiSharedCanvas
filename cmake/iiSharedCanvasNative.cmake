@@ -187,6 +187,15 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME iiSharedCanvas.Native.AsyncRuntime COMMAND iiSharedCanvasNativeAsyncRuntimeTest)
     set_tests_properties(iiSharedCanvas.Native.AsyncRuntime PROPERTIES TIMEOUT 120)
+    if(WIN32 AND NOT CMAKE_CROSSCOMPILING)
+        get_target_property(_iisc_core_kind iiSDKCore::iiSDKCore TYPE)
+        if(_iisc_core_kind STREQUAL "SHARED_LIBRARY")
+            target_compile_definitions(iiSharedCanvasNativeAsyncRuntimeTest PRIVATE IISC_VERIFY_WINDOWS_CORE_DLL=1)
+            add_test(NAME iiSharedCanvas.Native.AsyncRuntimeWrongCore COMMAND iiSharedCanvasNativeAsyncRuntimeTest)
+            set_tests_properties(iiSharedCanvas.Native.AsyncRuntimeWrongCore PROPERTIES TIMEOUT 120 WILL_FAIL TRUE)
+            set(_iisc_verify_windows_core TRUE)
+        endif()
+    endif()
     add_executable(iiSharedCanvasNativeDocumentCommitTest tests/DocumentCommitTest.cpp)
     target_link_libraries(iiSharedCanvasNativeDocumentCommitTest PRIVATE iiSharedCanvas::Native)
     add_test(NAME iiSharedCanvas.Native.DocumentCommit COMMAND iiSharedCanvasNativeDocumentCommitTest)
@@ -433,6 +442,20 @@ if(BUILD_TESTING)
     get_property(_native_tests DIRECTORY PROPERTY TESTS)
     set_tests_properties(${_native_tests} PROPERTIES ENVIRONMENT "TMPDIR=${_iisc_test_work}/native-tmp;TMP=${_iisc_test_work}/native-tmp;TEMP=${_iisc_test_work}/native-tmp")
     set_tests_properties(${_native_tests} PROPERTIES ENVIRONMENT_MODIFICATION "DYLD_LIBRARY_PATH=unset:;DYLD_FALLBACK_LIBRARY_PATH=unset:;DYLD_FRAMEWORK_PATH=unset:;LD_LIBRARY_PATH=unset:")
+    if(_iisc_verify_windows_core)
+        # The global SDK may contain a same-named but incompatible DLL. Keep
+        # this test on the exact Runtime package selected by CMake.
+        foreach(_test IN ITEMS iiSharedCanvas.Native.AsyncRuntime iiSharedCanvas.Native.AsyncRuntimeWrongCore)
+            set_property(TEST ${_test} APPEND PROPERTY ENVIRONMENT_MODIFICATION
+                "PATH=path_list_prepend:$<TARGET_FILE_DIR:iiSDKCore::iiSDKCore>")
+            set_property(TEST ${_test} APPEND PROPERTY ENVIRONMENT
+                "IISC_CORE_MODULE_NAME=$<TARGET_FILE_NAME:iiSDKCore::iiSDKCore>")
+        endforeach()
+        set_property(TEST iiSharedCanvas.Native.AsyncRuntime APPEND PROPERTY ENVIRONMENT
+            "IISC_EXPECTED_CORE_DLL=$<TARGET_FILE:iiSDKCore::iiSDKCore>")
+        set_property(TEST iiSharedCanvas.Native.AsyncRuntimeWrongCore APPEND PROPERTY ENVIRONMENT
+            "IISC_EXPECTED_CORE_DLL=$<TARGET_FILE:iiSharedCanvasNativeAsyncRuntimeTest>")
+    endif()
     if(TARGET iiSharedCanvasWindowsAllocationProbeTest)
         set_property(TEST iiSharedCanvas.Native.WindowsSharedAllocationProbe APPEND PROPERTY ENVIRONMENT
             "IISC_EXPECTED_CANVAS_DLL=$<TARGET_FILE:iiSharedCanvasNative>")

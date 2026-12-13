@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/NATIVE.md",
-    "sha256": "70dce6048b2d378f1dde198a6d2139a7910ed6aaadfe3bbc0e3992df3ed6e5ba",
-    "bytes": 35814,
-    "line_count": 420,
+    "sha256": "0988587f712fad9fdf8440ee99720e106b9d56ec9860b5c37efb15708b2e0425",
+    "bytes": 36209,
+    "line_count": 424,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -154,357 +154,357 @@
       "id": "b000019",
       "kind": "paragraph",
       "start_line": 77,
-      "end_line": 93,
-      "raw": "`Render/AsyncFrameRenderQueue.h`는 애플리케이션이 제공하는 `FrameRenderExecutor`로\n프레임 레이어를 병렬 렌더한다. 한 번에 하나의 요청만 실행하고 대기 요청은 가장\n최근 요청으로 교체하며, 취소되거나 대체된 결과는 게시하지 않는다. 작업자 수는\n실행기의 동시성 힌트, 레이어 수와 최대 64개로 제한한다. 입력은 값 복사 또는\n호출자가 변경하지 않는 공유 스냅샷이며, 출력은 `takeCompleted()`로 한 번만\n받는다. 아직 가져가지 않은 완료 결과는 새 요청이 실행되는 동안 남으며 다음 완료\n결과로 교체되므로 앱은 현재 요청 번호와 비교할 수 있다. 실행기 거절은 별도 결과로\n보고하고, 렌더 검증 오류는 기존 렌더 결과에\n그대로 담는다. 선택적인 알림은 실행기 스레드에서 잠금 없이 호출되며 취소·소멸과\n경합할 수 있으므로 앱이 안전한 수명과 UI 스레드 전달을 관리해야 한다. 실행기는\n작업을 한 번만 수락하거나 수락 전에 예외를 던져야 하고, 큐가 살아 있는 동안\n수락된 작업을 실행해야 한다. 소멸은 진행 중인 작업을\n기다리지 않는다. 이 큐는 표시·입력 위젯이나 기존 Qt 시그널 API를 제공하지 않는다.\n소비자는 자체 `iiSDKCore::Runtime`을 `FrameRenderExecutor`에 연결할 수 있다.\n`tests/NativeAsyncRuntimeTest.cpp`는 그 결합을 테스트하며 두 SDK를 직접 결합하는\n코드는 애플리케이션 쪽에 둔다. 런타임이 대기 작업을 폐기하는 방식으로 종료되기\n전에 큐를 먼저 소멸하거나, 작업을 실행하는 drain 방식으로 종료해야 한다.\n"
+      "end_line": 97,
+      "raw": "`Render/AsyncFrameRenderQueue.h`는 애플리케이션이 제공하는 `FrameRenderExecutor`로\n프레임 레이어를 병렬 렌더한다. 한 번에 하나의 요청만 실행하고 대기 요청은 가장\n최근 요청으로 교체하며, 취소되거나 대체된 결과는 게시하지 않는다. 작업자 수는\n실행기의 동시성 힌트, 레이어 수와 최대 64개로 제한한다. 입력은 값 복사 또는\n호출자가 변경하지 않는 공유 스냅샷이며, 출력은 `takeCompleted()`로 한 번만\n받는다. 아직 가져가지 않은 완료 결과는 새 요청이 실행되는 동안 남으며 다음 완료\n결과로 교체되므로 앱은 현재 요청 번호와 비교할 수 있다. 실행기 거절은 별도 결과로\n보고하고, 렌더 검증 오류는 기존 렌더 결과에\n그대로 담는다. 선택적인 알림은 실행기 스레드에서 잠금 없이 호출되며 취소·소멸과\n경합할 수 있으므로 앱이 안전한 수명과 UI 스레드 전달을 관리해야 한다. 실행기는\n작업을 한 번만 수락하거나 수락 전에 예외를 던져야 하고, 큐가 살아 있는 동안\n수락된 작업을 실행해야 한다. 소멸은 진행 중인 작업을\n기다리지 않는다. 이 큐는 표시·입력 위젯이나 기존 Qt 시그널 API를 제공하지 않는다.\n소비자는 자체 `iiSDKCore::Runtime`을 `FrameRenderExecutor`에 연결할 수 있다.\n`tests/NativeAsyncRuntimeTest.cpp`는 그 결합을 테스트하며 두 SDK를 직접 결합하는\n코드는 애플리케이션 쪽에 둔다. 런타임이 대기 작업을 폐기하는 방식으로 종료되기\n전에 큐를 먼저 소멸하거나, 작업을 실행하는 drain 방식으로 종료해야 한다.\nWindows 공유 구성의 비동기 런타임 검사는 CMake가 선택한 SDKCore DLL 디렉터리를\n해당 검사 프로세스의 검색 경로 앞에 두고, 실제 로드한 DLL이 선택된 파일인지\n확인한다. 전역 SDK에 이름이 같은 다른 DLL이 있어도 검사에 혼입되지 않으며,\n잘못된 DLL 경로를 의도적으로 지정하는 부정 검사도 실행한다.\n"
     },
     {
       "id": "b000020",
-      "kind": "blank",
-      "start_line": 94,
-      "end_line": 94,
-      "raw": "\n"
-    },
-    {
-      "id": "b000021",
-      "kind": "paragraph",
-      "start_line": 95,
-      "end_line": 97,
-      "raw": "네이티브 미디어 출력은 대소문자를 구분하지 않고 `.iisc` 경로를 거부한다.\n덮어쓰기를 요청한 기존 일반 파일도 앞부분이 IISC 스냅샷이나 SQLite 형식이면\n확장자와 관계없이 거부한다. 심볼릭 링크는 출력 대상으로 사용할 수 없다.\n"
-    },
-    {
-      "id": "b000022",
       "kind": "blank",
       "start_line": 98,
       "end_line": 98,
       "raw": "\n"
     },
     {
-      "id": "b000023",
+      "id": "b000021",
       "kind": "paragraph",
       "start_line": 99,
-      "end_line": 111,
+      "end_line": 101,
+      "raw": "네이티브 미디어 출력은 대소문자를 구분하지 않고 `.iisc` 경로를 거부한다.\n덮어쓰기를 요청한 기존 일반 파일도 앞부분이 IISC 스냅샷이나 SQLite 형식이면\n확장자와 관계없이 거부한다. 심볼릭 링크는 출력 대상으로 사용할 수 없다.\n"
+    },
+    {
+      "id": "b000022",
+      "kind": "blank",
+      "start_line": 102,
+      "end_line": 102,
+      "raw": "\n"
+    },
+    {
+      "id": "b000023",
+      "kind": "paragraph",
+      "start_line": 103,
+      "end_line": 115,
       "raw": "네이티브 패키지의 `upgradeIiscFile`과 `iisc-upgrade`는 기존 스냅샷 또는\nSQLite 작업 파일의 문서 버전을 현재 버전으로 올린다. 입력 경로만 지정하면\n원자적 갱신을 사용하고, 출력 경로를 지정하면 원본을 유지하면서 스냅샷 또는\nSQLite라는 저장 종류를 보존한 새 파일을 게시한다. 새 SQLite 출력은 현재 작업\n저장 형식으로 생성되므로 입력의 사설 저장 형식 버전까지 동일하지는 않다.\n이미 존재하는 출력과 심볼릭 링크 입력은 거부한다. 현재\n버전의 제자리 업그레이드는 변경하지 않는다. CLI는 성공 0, 읽기·검증·저장\n실패 1, 인자 오류 2를 반환하며 `--` 뒤에는 대시로 시작하는 경로를 받는다.\n작업 파일의 커밋된 WAL은 읽기 전용 스냅샷에 반영한다. 세부 계약은\n[IISC 업그레이드 CLI](IISC_UPGRADE_CLI.md)를 참조한다.\n별도 작업 파일 출력은 충돌을 원자적으로 거부하기 위해 게시 전에 임시 SQLite\n파일 전체를 `maximumContainerBytes` 한도 안에서 메모리로 읽는다. 따라서 큰\n파일은 그 크기만큼 추가 메모리와 임시 디스크 공간이 필요하다.\n"
     },
     {
       "id": "b000024",
       "kind": "blank",
-      "start_line": 112,
-      "end_line": 112,
+      "start_line": 116,
+      "end_line": 116,
       "raw": "\n"
     },
     {
       "id": "b000025",
       "kind": "paragraph",
-      "start_line": 113,
-      "end_line": 120,
+      "start_line": 117,
+      "end_line": 124,
       "raw": "기본 설정인 `IISHAREDCANVAS_BUILD_NATIVE_CLI=ON`의 네이티브 `iisc-import`는\n지원되는 PSD·OpenRaster 레이어를 새 SQLite 작업\n파일로 가져오고, `iisc-export-psd`는 스냅샷 또는 작업 파일의 프레임 0을\nPSD로 내보낸다. 두 명령은 Qt 초기화 없이 동작한다. 기존 출력 충돌을 기본으로\n거부하고, PSD의 명시적 덮어쓰기는 소스와 같은 파일 또는 그 하드링크·심볼릭\n링크를 대상으로 허용하지 않는다. 정확한 지원 형식과 변환 손실은\n[가져오기 CLI](LAYERED_IMPORT_CLI.md)와 [PSD 내보내기 CLI](PSD_EXPORT_CLI.md)를\n참조한다.\n"
     },
     {
       "id": "b000026",
       "kind": "blank",
-      "start_line": 121,
-      "end_line": 121,
+      "start_line": 125,
+      "end_line": 125,
       "raw": "\n"
     },
     {
       "id": "b000027",
       "kind": "paragraph",
-      "start_line": 122,
-      "end_line": 129,
+      "start_line": 126,
+      "end_line": 133,
       "raw": "0.35.14는 문서를 수정하지 않는 최종 픽셀 오버레이를 동기 프레임·레이어·타일·\n아트보드 영역 렌더에 대체 샘플로 전달한다. 계약과 제한은 [프레임 오버레이](FRAME_OVERLAY.md)에\n있다. 애플리케이션 입력 연결과 표시 캐시 무효화는 소비자의 책임이다. 공통 이력 획은\n`StrokeCanvasMode::Grow`로 청크형 무한 캔버스를\n실제 변경 픽셀에 맞춰 확장할 수 있다. 영역·픽셀·청크의 취소와 Undo/Redo는\n한 명령이며 현재 작업 파일은 헤더와 타일을 같은 트랜잭션에 저장한다. 기본\n획은 기존과 같이 영역 안에서 잘린다. 범위와 실패 처리는\n[문서 공통 이력](DOCUMENT_HISTORY.md)에 있다.\n"
     },
     {
       "id": "b000028",
       "kind": "blank",
-      "start_line": 130,
-      "end_line": 130,
+      "start_line": 134,
+      "end_line": 134,
       "raw": "\n"
     },
     {
       "id": "b000029",
       "kind": "paragraph",
-      "start_line": 131,
-      "end_line": 138,
+      "start_line": 135,
+      "end_line": 142,
       "raw": "0.35.11은 기존 정적 레이어와 공유되지 않은 래스터·청크 래스터·벡터 자산의\n결합 삭제와 프레임 레이트·길이의 원자적 변경을 공통 이력에 추가한다. 다른\n레이어가 자산을 참조하면 결합 삭제를 거부하며, 타임라인에 남아 있는 프레임·모션·\n오디오가 유효하지 않게 되는 변경은 거부한다. 대용량 SQLite 작업 파일의 스냅샷\n백업에는 기본 300초 또는 명시한 양의 밀리초 제한을 사용하며, 디코딩과 검증 전체의\n시간 제한은 아니다. 현재 작업 파일의 타임라인 변경은\n픽셀·오디오 전체를 복사하지 않고 헤더와 저작 정보를 같은 트랜잭션으로 저장한다.\n한도·구형 파일·앱 채택 범위는 [문서 공통 이력](DOCUMENT_HISTORY.md)을 참조한다.\n"
     },
     {
       "id": "b000030",
       "kind": "blank",
-      "start_line": 139,
-      "end_line": 139,
+      "start_line": 143,
+      "end_line": 143,
       "raw": "\n"
     },
     {
       "id": "b000031",
       "kind": "paragraph",
-      "start_line": 140,
-      "end_line": 144,
+      "start_line": 144,
+      "end_line": 148,
       "raw": "0.35.10은 유한·청크 비트맵의 스트리밍 브러시 획과 시간 진행·재기준화를\n문서 공통 이력에 연결한다. 획의 중간 픽셀은 보이되 기존 이력과 Redo는 완료까지\n유지하며, 종료는 하나의 명령으로 게시하고 취소는 원본 픽셀을 복원한다.\n파일 바인딩은 각 입력과 취소를 동기적으로 저장한다. 수명·충돌·한도와 무한\n캔버스 확장의 제한은 [문서 공통 이력](DOCUMENT_HISTORY.md)을 참조한다.\n"
     },
     {
       "id": "b000032",
       "kind": "blank",
-      "start_line": 145,
-      "end_line": 145,
+      "start_line": 149,
+      "end_line": 149,
       "raw": "\n"
     },
     {
       "id": "b000033",
       "kind": "paragraph",
-      "start_line": 146,
-      "end_line": 149,
+      "start_line": 150,
+      "end_line": 153,
       "raw": "0.35.9는 정적 레이어와 새 래스터·청크 래스터·벡터 자산을 문서 공통 이력의\n한 명령으로 함께 만들고 제거·복원한다. 무손실 자산 스냅샷은 이력 예산을 따르며\n큰 고엔트로피 이미지는 거부될 수 있다. 메모리·파일 트랜잭션과 나머지 제한은\n[문서 공통 이력](DOCUMENT_HISTORY.md)을 참조한다.\n"
     },
     {
       "id": "b000034",
       "kind": "blank",
-      "start_line": 150,
-      "end_line": 150,
+      "start_line": 154,
+      "end_line": 154,
       "raw": "\n"
     },
     {
       "id": "b000035",
       "kind": "paragraph",
-      "start_line": 151,
-      "end_line": 154,
+      "start_line": 155,
+      "end_line": 158,
       "raw": "0.35.8의 [문서 공통 이력](DOCUMENT_HISTORY.md)은 기존 자산을 참조하는 정적·동적\n레이어의 삽입과 삭제를 픽셀·레이어 속성·순서와 같은 Undo/Redo 순서에 기록한다.\n레이어 속성과 프레임별 참조를 보존하지만 자산 생성과 레이어 삽입의 결합 명령이나\n앱 이력의 자동 전환을 제공하지 않는다.\n"
     },
     {
       "id": "b000036",
       "kind": "blank",
-      "start_line": 155,
-      "end_line": 155,
+      "start_line": 159,
+      "end_line": 159,
       "raw": "\n"
     },
     {
       "id": "b000037",
       "kind": "paragraph",
-      "start_line": 156,
-      "end_line": 159,
+      "start_line": 160,
+      "end_line": 163,
       "raw": "0.35.7은 현재 Native 작업 파일의 레이어 삽입·키프레임 삽입·삭제·순서를\n픽셀 자산 전체 사본 없이 저장한다. 공통 이력의 순서 변경과 Undo/Redo에도 같은\n경로가 적용된다. 구조 후보와 파일 트랜잭션, 예전 형식 및 지원하지 않는 이력의\n범위는 [파일 레이어 편집](LAYER_FILE_EDITS.md)을 참조한다.\n"
     },
     {
       "id": "b000038",
       "kind": "blank",
-      "start_line": 160,
-      "end_line": 160,
+      "start_line": 164,
+      "end_line": 164,
       "raw": "\n"
     },
     {
       "id": "b000039",
       "kind": "paragraph",
-      "start_line": 161,
-      "end_line": 164,
+      "start_line": 165,
+      "end_line": 168,
       "raw": "0.35.6은 래스터·벡터 마스크와 마스크 스택을 원본 픽셀 좌표의 제한된 타일과\nfeather 후광으로 처리한다. 작은 영역을 그리기 위해 8K 마스크 전체를 복사하지\n않는다. 저장 호환성과 메모리·계산 한계는 [마스크 영역 렌더링](MASK_REGIONS.md)을\n참조한다.\n"
     },
     {
       "id": "b000040",
-      "kind": "blank",
-      "start_line": 165,
-      "end_line": 165,
-      "raw": "\n"
-    },
-    {
-      "id": "b000041",
-      "kind": "paragraph",
-      "start_line": 166,
-      "end_line": 168,
-      "raw": "0.35.5는 문서 공통 이력에 원본 샘플링, 픽셀 미리보기 교체·확정·취소와\n명시적 충돌 복구를 연결한다. 파일의 각 미리보기는 즉시 저장되므로 중단 복구를\n포함한 수명·비용 계약은 [문서 공통 이력](DOCUMENT_HISTORY.md)을 참조한다.\n"
-    },
-    {
-      "id": "b000042",
       "kind": "blank",
       "start_line": 169,
       "end_line": 169,
       "raw": "\n"
     },
     {
-      "id": "b000043",
+      "id": "b000041",
       "kind": "paragraph",
       "start_line": 170,
       "end_line": 172,
-      "raw": "0.35.4의 [문서 공통 이력](DOCUMENT_HISTORY.md)은 유한·청크 비트맵 패치와\n레이어 속성·순서를 하나의 예산과 Undo/Redo 커서로 조정한다. 외부 편집은\n자동 수집하지 않으며 지원하는 명령과 파일·메모리 비용의 경계를 확인해야 한다.\n"
+      "raw": "0.35.5는 문서 공통 이력에 원본 샘플링, 픽셀 미리보기 교체·확정·취소와\n명시적 충돌 복구를 연결한다. 파일의 각 미리보기는 즉시 저장되므로 중단 복구를\n포함한 수명·비용 계약은 [문서 공통 이력](DOCUMENT_HISTORY.md)을 참조한다.\n"
     },
     {
-      "id": "b000044",
+      "id": "b000042",
       "kind": "blank",
       "start_line": 173,
       "end_line": 173,
       "raw": "\n"
     },
     {
-      "id": "b000045",
+      "id": "b000043",
       "kind": "paragraph",
       "start_line": 174,
       "end_line": 176,
-      "raw": "0.35.1은 [사설 작업 형식 2와 에이전트 CLI](WORKING_FILE_TILES.md),\n[파일 바인딩 픽셀 영역 편집](BITMAP_FILE_REGIONS.md)을 제공한다. 기존 작업 형식 1을\n읽으며 정규 IISC 1.22는 유지한다.\n"
+      "raw": "0.35.4의 [문서 공통 이력](DOCUMENT_HISTORY.md)은 유한·청크 비트맵 패치와\n레이어 속성·순서를 하나의 예산과 Undo/Redo 커서로 조정한다. 외부 편집은\n자동 수집하지 않으며 지원하는 명령과 파일·메모리 비용의 경계를 확인해야 한다.\n"
     },
     {
-      "id": "b000046",
+      "id": "b000044",
       "kind": "blank",
       "start_line": 177,
       "end_line": 177,
       "raw": "\n"
     },
     {
-      "id": "b000047",
+      "id": "b000045",
       "kind": "paragraph",
       "start_line": 178,
-      "end_line": 179,
+      "end_line": 180,
+      "raw": "0.35.1은 [사설 작업 형식 2와 에이전트 CLI](WORKING_FILE_TILES.md),\n[파일 바인딩 픽셀 영역 편집](BITMAP_FILE_REGIONS.md)을 제공한다. 기존 작업 형식 1을\n읽으며 정규 IISC 1.22는 유지한다.\n"
+    },
+    {
+      "id": "b000046",
+      "kind": "blank",
+      "start_line": 181,
+      "end_line": 181,
+      "raw": "\n"
+    },
+    {
+      "id": "b000047",
+      "kind": "paragraph",
+      "start_line": 182,
+      "end_line": 183,
       "raw": "0.34.1은 외부 작성기의 최종 픽셀 결과를 교체·확정·취소하는\n[미리보기 세션](PIXEL_PREVIEW.md)을 제공한다. 공개 멤버 배치와 ABI 0.34를 유지한다.\n"
     },
     {
       "id": "b000048",
       "kind": "blank",
-      "start_line": 180,
-      "end_line": 180,
+      "start_line": 184,
+      "end_line": 184,
       "raw": "\n"
     },
     {
       "id": "b000049",
       "kind": "paragraph",
-      "start_line": 181,
-      "end_line": 184,
+      "start_line": 185,
+      "end_line": 188,
       "raw": "0.34.0은 iiPaintEngine 0.5.4의 영역 이력을 사용한다. BitmapEditor와\nChunkedBitmapEditor의 공개 객체 배치가 바뀌므로 소비자를 재빌드해야 한다.\n다중 패치·한도·미리보기·취소·청크 존재와 파일 연계는\n[비트맵 영역 편집과 이력](BITMAP_HISTORY.md)에 명시한다. IISC는 1.22 그대로이다.\n"
     },
     {
       "id": "b000050",
       "kind": "blank",
-      "start_line": 185,
-      "end_line": 185,
+      "start_line": 189,
+      "end_line": 189,
       "raw": "\n"
     },
     {
       "id": "b000051",
       "kind": "paragraph",
-      "start_line": 186,
-      "end_line": 187,
+      "start_line": 190,
+      "end_line": 191,
       "raw": "0.33.2는 호출자 시계를 받는 정지 분사·안정화와 중단 시간 재기준화를 제공한다.\n앱이 입력과 같은 단조 시간축으로 틱과 복귀 시각을 전달한다. [획 시계](BITMAP_CLOCK.md)를 참조한다.\n"
     },
     {
       "id": "b000052",
-      "kind": "blank",
-      "start_line": 188,
-      "end_line": 188,
-      "raw": "\n"
-    },
-    {
-      "id": "b000053",
-      "kind": "paragraph",
-      "start_line": 189,
-      "end_line": 191,
-      "raw": "0.33.1은 Mixer·Smudge가 바인딩된 자산의 획 시작 스냅샷을 읽도록 연결한다.\n물감 투입이 없는 Smudge의 투명도와 음수 청크 경계를 iiPaintEngine 0.5.3으로 처리한다.\n[젖은 브러시 계약](BITMAP_WET_BRUSH.md)을 참조한다.\n"
-    },
-    {
-      "id": "b000054",
       "kind": "blank",
       "start_line": 192,
       "end_line": 192,
       "raw": "\n"
     },
     {
-      "id": "b000055",
+      "id": "b000053",
       "kind": "paragraph",
       "start_line": 193,
       "end_line": 195,
-      "raw": "0.33.0은 유한·청크 비트맵 편집기에 실제 시각·기울기·회전을 보존하는 현재 입력 경계를 추가한다.\n한 획의 픽셀 누적은 64×64 런타임 타일로 유지하며, 입력 이벤트 사이의 양자화와 불투명도 재적용을 피한다.\n편집기 객체의 크기가 바뀌므로 소비자를 재빌드해야 한다. [입력 계약](BITMAP_INPUT.md)을 참조한다.\n"
+      "raw": "0.33.1은 Mixer·Smudge가 바인딩된 자산의 획 시작 스냅샷을 읽도록 연결한다.\n물감 투입이 없는 Smudge의 투명도와 음수 청크 경계를 iiPaintEngine 0.5.3으로 처리한다.\n[젖은 브러시 계약](BITMAP_WET_BRUSH.md)을 참조한다.\n"
     },
     {
-      "id": "b000056",
+      "id": "b000054",
       "kind": "blank",
       "start_line": 196,
       "end_line": 196,
       "raw": "\n"
     },
     {
-      "id": "b000057",
+      "id": "b000055",
       "kind": "paragraph",
       "start_line": 197,
+      "end_line": 199,
+      "raw": "0.33.0은 유한·청크 비트맵 편집기에 실제 시각·기울기·회전을 보존하는 현재 입력 경계를 추가한다.\n한 획의 픽셀 누적은 64×64 런타임 타일로 유지하며, 입력 이벤트 사이의 양자화와 불투명도 재적용을 피한다.\n편집기 객체의 크기가 바뀌므로 소비자를 재빌드해야 한다. [입력 계약](BITMAP_INPUT.md)을 참조한다.\n"
+    },
+    {
+      "id": "b000056",
+      "kind": "blank",
+      "start_line": 200,
       "end_line": 200,
+      "raw": "\n"
+    },
+    {
+      "id": "b000057",
+      "kind": "paragraph",
+      "start_line": 201,
+      "end_line": 204,
       "raw": "네이티브 BitmapCodec은 iiImageCodec과 FileProvider를 사용한다. PNG, JPEG, BMP,\nTGA, WebP, TIFF를 쓰고 GIF와 PSD의 합성 이미지를 읽는다. 독립 레이어의 PSD는\nLayeredDocumentCodec이 담당하며, 한글 레이어 이름, 알파, 27개 혼합 모드를 보존한다.\n벡터 출력은 GUI 초기화 없이 PDF 1.4 경로와 알파를 생성하여 PSD Smart Object에 포함한다.\n"
     },
     {
       "id": "b000058",
       "kind": "blank",
-      "start_line": 201,
-      "end_line": 201,
+      "start_line": 205,
+      "end_line": 205,
       "raw": "\n"
     },
     {
       "id": "b000059",
       "kind": "paragraph",
-      "start_line": 202,
-      "end_line": 208,
+      "start_line": 206,
+      "end_line": 212,
       "raw": "OpenRaster는 메모리 내 ZIP 검증, 제한된 deflate와 CRC, 외부 접근 없는 XML 파싱을\n사용한다. 경로 이탈, 링크, 중복 이름, DTD, 과도한 확장 크기를 거부한다. 표현할 수\n없는 그룹 합성은 오류이며 중립 pass-through 그룹의 평탄화는 경고이다. 파일 생성과\n원자적 교체는 FileProvider가 수행한다. 캔버스는 sRGB 픽셀을 사용하며 지원하지 않는\nRGB ICC 프로파일은 iiImageCodec의 네이티브 변환으로 sRGB 작업 공간에 맞춘다.\nPSD 입력의 지원 범위를 벗어난 ICC·합성 구성은 명시적으로 거부한다. NativeMedia 테스트는 독립 ORA 픽스처, 손상된\n아카이브, 투명 픽셀, 한글 PSD 레이어와 벡터 PDF 포함을 검사한다.\n"
     },
     {
       "id": "b000060",
-      "kind": "blank",
-      "start_line": 209,
-      "end_line": 209,
-      "raw": "\n"
-    },
-    {
-      "id": "b000061",
-      "kind": "paragraph",
-      "start_line": 210,
-      "end_line": 212,
-      "raw": "`IISHAREDCANVAS_BUILD_QT_API=OFF`는 Qt 탐색 전에 네이티브 빌드 경로를 선택한다.\n설치 소비자는 `find_package(iiSharedCanvasNative CONFIG REQUIRED)`와\n`iiSharedCanvas::Native`를 사용한다. 이 패키지의 `Core` 별칭도 같은 네이티브 타깃이다.\n"
-    },
-    {
-      "id": "b000062",
       "kind": "blank",
       "start_line": 213,
       "end_line": 213,
       "raw": "\n"
     },
     {
-      "id": "b000063",
+      "id": "b000061",
       "kind": "paragraph",
       "start_line": 214,
+      "end_line": 216,
+      "raw": "`IISHAREDCANVAS_BUILD_QT_API=OFF`는 Qt 탐색 전에 네이티브 빌드 경로를 선택한다.\n설치 소비자는 `find_package(iiSharedCanvasNative CONFIG REQUIRED)`와\n`iiSharedCanvas::Native`를 사용한다. 이 패키지의 `Core` 별칭도 같은 네이티브 타깃이다.\n"
+    },
+    {
+      "id": "b000062",
+      "kind": "blank",
+      "start_line": 217,
       "end_line": 217,
+      "raw": "\n"
+    },
+    {
+      "id": "b000063",
+      "kind": "paragraph",
+      "start_line": 218,
+      "end_line": 221,
       "raw": "기존 표준 C++ 문서·래스터/벡터/타일·편집기·검증·직렬화를 재사용하며,\n저자 메타데이터와 SQLite·파일 I/O는 iiFileProvider Native가 소유한다.\n문서 파일은 동기 SQLite 트랜잭션과 레코드 검증을 사용한다. 0.35.0의 비트맵 타일·체크섬·마이그레이션은 작업 형식 2 계약을 따른다.\n일반 탐색과 렌더링은 저장 리비전을 바꾸지 않는다. 브러시 입력 궤적은 문서에 저장하지 않는다.\n"
     },
     {
       "id": "b000064",
       "kind": "blank",
-      "start_line": 218,
-      "end_line": 218,
+      "start_line": 222,
+      "end_line": 222,
       "raw": "\n"
     },
     {
       "id": "b000065",
       "kind": "paragraph",
-      "start_line": 219,
-      "end_line": 222,
+      "start_line": 223,
+      "end_line": 226,
       "raw": "`insertChunkedRasterAsset`은 검증한 무한 캔버스 청크 자산을 편집 트랜잭션에 삽입한다.\n무한 캔버스의 `renderFrameRegion`과 타일 요청은 저장된 표시 범위 밖의 음수 좌표도\n읽을 수 있다. 출력과 좌표 한도를 검사하며 저장된 원점·크기·리비전을 바꾸지 않는다.\n유한 캔버스의 요청은 기존 문서 표시 범위 안으로 제한한다.\n"
     },
     {
       "id": "b000066",
-      "kind": "blank",
-      "start_line": 223,
-      "end_line": 223,
-      "raw": "\n"
-    },
-    {
-      "id": "b000067",
-      "kind": "paragraph",
-      "start_line": 224,
-      "end_line": 226,
-      "raw": "네이티브와 기존 Qt 패키지는 서로 다른 메타데이터 ABI이다. 하나의 실행 파일에서\n두 ABI를 섞어 연결해서는 안 된다. 소비자는 해당 exported target의 정의와 헤더를 함께 사용한다.\n기존 Qt 미디어/Quick 어댑터는 명시적인 레거시 패키지로 유지한다.\n"
-    },
-    {
-      "id": "b000068",
       "kind": "blank",
       "start_line": 227,
       "end_line": 227,
       "raw": "\n"
     },
     {
+      "id": "b000067",
+      "kind": "paragraph",
+      "start_line": 228,
+      "end_line": 230,
+      "raw": "네이티브와 기존 Qt 패키지는 서로 다른 메타데이터 ABI이다. 하나의 실행 파일에서\n두 ABI를 섞어 연결해서는 안 된다. 소비자는 해당 exported target의 정의와 헤더를 함께 사용한다.\n기존 Qt 미디어/Quick 어댑터는 명시적인 레거시 패키지로 유지한다.\n"
+    },
+    {
+      "id": "b000068",
+      "kind": "blank",
+      "start_line": 231,
+      "end_line": 231,
+      "raw": "\n"
+    },
+    {
       "id": "b000069",
       "kind": "heading",
-      "start_line": 228,
-      "end_line": 228,
+      "start_line": 232,
+      "end_line": 232,
       "raw": "## 전환이 남은 범위\n",
       "level": 2,
       "title": "전환이 남은 범위"
@@ -512,57 +512,57 @@
     {
       "id": "b000070",
       "kind": "blank",
-      "start_line": 229,
-      "end_line": 229,
+      "start_line": 233,
+      "end_line": 233,
       "raw": "\n"
     },
     {
       "id": "b000071",
       "kind": "paragraph",
-      "start_line": 230,
-      "end_line": 236,
+      "start_line": 234,
+      "end_line": 240,
       "raw": "기본 CMake 옵션과 `install.sh`는 아직 Qt 패키지를 빌드한다. 네이티브 패키지는\n아직 기존 패키지의 모든 기능을 대체하지 않는다. 편집 가능한 SVG/SVGZ 가져오기, SVG/PDF\n래스터화, 비디오 코덱, Qt Quick 표시·입력·\n시그널 어댑터가 남아 있다. 비트맵의 다중 이미지,\n텍스트 메타데이터와 일부 확장 포맷도 네이티브 구현에서 기존과 다르다. 기존\n동작을 제거하거나 성공으로 보고하지 않고 각 기능의 지원 범위와 손실·오류를\n대체 구현 및 테스트에서 확인해야 한다.\n"
     },
     {
       "id": "b000072",
       "kind": "blank",
-      "start_line": 237,
-      "end_line": 237,
+      "start_line": 241,
+      "end_line": 241,
       "raw": "\n"
     },
     {
       "id": "b000073",
       "kind": "paragraph",
-      "start_line": 238,
-      "end_line": 241,
+      "start_line": 242,
+      "end_line": 245,
       "raw": "현재 네이티브 빌드는 iiPaintEngine, iiFileProvider, iiSDKCore, iiImageCodec뿐\n아니라 libxml2와 zlib도 직접 찾는다. Qt가 없는 빌드가 SDK 간 독립성이나\n외부 라이브러리 직접 의존성의 제거까지 증명하지는 않는다. 소비자의 Qt ABI와\n네이티브 ABI는 다르므로 전환 시 소비자 재빌드 및 앱 소유 브리지가 필요하다.\n"
     },
     {
       "id": "b000074",
       "kind": "blank",
-      "start_line": 242,
-      "end_line": 242,
+      "start_line": 246,
+      "end_line": 246,
       "raw": "\n"
     },
     {
       "id": "b000075",
       "kind": "paragraph",
-      "start_line": 243,
-      "end_line": 251,
+      "start_line": 247,
+      "end_line": 255,
       "raw": "`iiSharedCanvas.Native.Contracts`는 Qt 없이 생성·편집·거부/예외 롤백·읽기 전용\n스냅샷·재열기·저자 메타데이터·직렬화 손상 검사를 실행한다. 설치 소비자도 같은 파일을\nexported target만으로 빌드한다. 컴파일 성공과 실제 파일 왕복 결과를 구분하여 기록한다.\n파일 영역·작업 타일·레이어 파일 편집·문서 이력 미리보기와 그 할당 회귀의\nCTest 시간 제한은 외장 스토리지의 동기 쓰기 대기를 포함한 중단 감지용이며,\n편집이나 저장 성능의 목표 시간을 뜻하지 않는다.\n단계적 픽셀 미리보기 할당 회귀는 메모리와 파일 실패 지점 전체를 각각 독립된\nCTest로 실행한다. 직접 실행할 때 인자가 없으면 두 범위를 모두 검사하고,\n`--memory-only` 또는 `--file-only`로 한 범위만 재현할 수 있다.\n"
     },
     {
       "id": "b000076",
       "kind": "blank",
-      "start_line": 252,
-      "end_line": 252,
+      "start_line": 256,
+      "end_line": 256,
       "raw": "\n"
     },
     {
       "id": "b000077",
       "kind": "heading",
-      "start_line": 253,
-      "end_line": 253,
+      "start_line": 257,
+      "end_line": 257,
       "raw": "## 작업 파일과 에이전트 CLI 0.35.0\n",
       "level": 2,
       "title": "작업 파일과 에이전트 CLI 0.35.0"
@@ -570,29 +570,29 @@
     {
       "id": "b000078",
       "kind": "blank",
-      "start_line": 254,
-      "end_line": 254,
+      "start_line": 258,
+      "end_line": 258,
       "raw": "\n"
     },
     {
       "id": "b000079",
       "kind": "paragraph",
-      "start_line": 255,
-      "end_line": 255,
+      "start_line": 259,
+      "end_line": 259,
       "raw": "작업 형식 2는 비트맵 타일·위치별 체크섬과 타일 수를 검증한다. 공개 `readStorageInfo`, `storageVersion`, `upgradeStorage`로 기존 형식 1과 함께 다루며, `iisc-working`은 읽기 전용 inspect/verify, dry-run과 명시적 저장 형식 업그레이드를 JSON으로 제공한다. 현재 네이티브 패키지는 iiFileProvider Native 0.11.1 이상이 필요하다. 세부 계약과 남은 D28 비용은 [WORKING_FILE_TILES](WORKING_FILE_TILES.md)에 있다.\n"
     },
     {
       "id": "b000080",
       "kind": "blank",
-      "start_line": 256,
-      "end_line": 256,
+      "start_line": 260,
+      "end_line": 260,
       "raw": "\n"
     },
     {
       "id": "b000081",
       "kind": "heading",
-      "start_line": 257,
-      "end_line": 257,
+      "start_line": 261,
+      "end_line": 261,
       "raw": "## 링크된 소스 리소스와 테스트 작업 자원\n",
       "level": 2,
       "title": "링크된 소스 리소스와 테스트 작업 자원"
@@ -600,57 +600,57 @@
     {
       "id": "b000082",
       "kind": "blank",
-      "start_line": 258,
-      "end_line": 258,
-      "raw": "\n"
-    },
-    {
-      "id": "b000083",
-      "kind": "paragraph",
-      "start_line": 259,
-      "end_line": 259,
-      "raw": "소스 트리의 `resources/`가 워크스페이스 디렉터리에 대한 심볼릭 링크여도 설치본은 링크 대신 실제 리소스 내용을 포함한다. 설치 시 리소스 루트의 실제 경로를 확인하고 내용을 설치 접두 경로의 `share/iiSharedCanvas/resources`에 복사한다. `.iisacc-`로 시작하는 자원 경로는 임시 작업용으로 예약되며 설치본에서 제외한다. Finder의 `.DS_Store`는 사용자 자원이 아닌 운영체제 메타데이터이므로 어느 깊이에서도 설치하지 않는다. `iiSharedCanvas.ResourcesInstall`은 별도의 임시 접두 경로에 설치하고 필요한 리소스의 내용과 경로 독립성을 검사한다. 절대 또는 상위 디렉터리를 포함한 설치 데이터 경로에서는 안전한 임시 설치 검사를 명시적으로 건너뛴다.\n"
-    },
-    {
-      "id": "b000084",
-      "kind": "blank",
-      "start_line": 260,
-      "end_line": 260,
-      "raw": "\n"
-    },
-    {
-      "id": "b000085",
-      "kind": "paragraph",
-      "start_line": 261,
-      "end_line": 261,
-      "raw": "Qt 없는 네이티브 빌드에서 `BUILD_TESTING`을 켜면 시험 파일, 임시 설치 접두 경로와 프로세스 임시 파일은 빌드 폴더가 아니라 실제 `resources/` 아래의 예약된 `.iisacc-` 디렉터리에 둔다. 독립 소비자 검사도 같은 경로 계약을 사용하며 설치 패키지의 고정 픽스처는 패키지의 리소스 경로에서 읽는다. `IISC_TEST_WORK_DIR`을 지정하면 이미 존재하는 절대 디렉터리여야 하며, 실제 경로가 자원 루트의 예약된 하위 트리 안에 있어야 한다. 루트 자체, 외부 경로, 없는 디렉터리, 요청 경로 자체가 심볼릭 링크인 경우와 중간 링크가 루트 밖을 가리키는 경우는 거부한다. 지정하지 않으면 구성 시 자원 루트에 고유한 `.iisacc-tests-` 디렉터리를 만들고 그 경로를 CMake 캐시에 보존한다. 자동 생성된 디렉터리를 성공 후 정리한 경우 다음 구성은 새 고유 디렉터리를 만들며, 명시적으로 지정한 누락 경로는 계속 거부한다.\n"
-    },
-    {
-      "id": "b000086",
-      "kind": "blank",
       "start_line": 262,
       "end_line": 262,
       "raw": "\n"
     },
     {
-      "id": "b000087",
+      "id": "b000083",
       "kind": "paragraph",
       "start_line": 263,
       "end_line": 263,
-      "raw": "테스트 종료 후 호출자는 자신이 만든 디렉터리의 경로와 소유권을 확인하고 성공한 작업 자원만 정리한다. 실패 자료와 다른 작업의 디렉터리는 보존한다. `iiSharedCanvas.TestWorkDirContract`는 유효한 경로, 별도 CMake 구성 간 기본 디렉터리 정리와 재생성, 자원 루트·외부·미존재 경로 및 가능한 심볼릭 링크 탈출을 검사한다.\n"
+      "raw": "소스 트리의 `resources/`가 워크스페이스 디렉터리에 대한 심볼릭 링크여도 설치본은 링크 대신 실제 리소스 내용을 포함한다. 설치 시 리소스 루트의 실제 경로를 확인하고 내용을 설치 접두 경로의 `share/iiSharedCanvas/resources`에 복사한다. `.iisacc-`로 시작하는 자원 경로는 임시 작업용으로 예약되며 설치본에서 제외한다. Finder의 `.DS_Store`는 사용자 자원이 아닌 운영체제 메타데이터이므로 어느 깊이에서도 설치하지 않는다. `iiSharedCanvas.ResourcesInstall`은 별도의 임시 접두 경로에 설치하고 필요한 리소스의 내용과 경로 독립성을 검사한다. 절대 또는 상위 디렉터리를 포함한 설치 데이터 경로에서는 안전한 임시 설치 검사를 명시적으로 건너뛴다.\n"
     },
     {
-      "id": "b000088",
+      "id": "b000084",
       "kind": "blank",
       "start_line": 264,
       "end_line": 264,
       "raw": "\n"
     },
     {
-      "id": "b000089",
-      "kind": "heading",
+      "id": "b000085",
+      "kind": "paragraph",
       "start_line": 265,
       "end_line": 265,
+      "raw": "Qt 없는 네이티브 빌드에서 `BUILD_TESTING`을 켜면 시험 파일, 임시 설치 접두 경로와 프로세스 임시 파일은 빌드 폴더가 아니라 실제 `resources/` 아래의 예약된 `.iisacc-` 디렉터리에 둔다. 독립 소비자 검사도 같은 경로 계약을 사용하며 설치 패키지의 고정 픽스처는 패키지의 리소스 경로에서 읽는다. `IISC_TEST_WORK_DIR`을 지정하면 이미 존재하는 절대 디렉터리여야 하며, 실제 경로가 자원 루트의 예약된 하위 트리 안에 있어야 한다. 루트 자체, 외부 경로, 없는 디렉터리, 요청 경로 자체가 심볼릭 링크인 경우와 중간 링크가 루트 밖을 가리키는 경우는 거부한다. 지정하지 않으면 구성 시 자원 루트에 고유한 `.iisacc-tests-` 디렉터리를 만들고 그 경로를 CMake 캐시에 보존한다. 자동 생성된 디렉터리를 성공 후 정리한 경우 다음 구성은 새 고유 디렉터리를 만들며, 명시적으로 지정한 누락 경로는 계속 거부한다.\n"
+    },
+    {
+      "id": "b000086",
+      "kind": "blank",
+      "start_line": 266,
+      "end_line": 266,
+      "raw": "\n"
+    },
+    {
+      "id": "b000087",
+      "kind": "paragraph",
+      "start_line": 267,
+      "end_line": 267,
+      "raw": "테스트 종료 후 호출자는 자신이 만든 디렉터리의 경로와 소유권을 확인하고 성공한 작업 자원만 정리한다. 실패 자료와 다른 작업의 디렉터리는 보존한다. `iiSharedCanvas.TestWorkDirContract`는 유효한 경로, 별도 CMake 구성 간 기본 디렉터리 정리와 재생성, 자원 루트·외부·미존재 경로 및 가능한 심볼릭 링크 탈출을 검사한다.\n"
+    },
+    {
+      "id": "b000088",
+      "kind": "blank",
+      "start_line": 268,
+      "end_line": 268,
+      "raw": "\n"
+    },
+    {
+      "id": "b000089",
+      "kind": "heading",
+      "start_line": 269,
+      "end_line": 269,
       "raw": "## 사각형·타원 선택 마스크\n",
       "level": 2,
       "title": "사각형·타원 선택 마스크"
@@ -658,57 +658,57 @@
     {
       "id": "b000090",
       "kind": "blank",
-      "start_line": 266,
-      "end_line": 266,
+      "start_line": 270,
+      "end_line": 270,
       "raw": "\n"
     },
     {
       "id": "b000091",
       "kind": "paragraph",
-      "start_line": 267,
-      "end_line": 268,
+      "start_line": 271,
+      "end_line": 272,
       "raw": "이 공개 API는 iiSharedCanvas Native 0.35.15부터 제공한다. 0.35.14 설치본에는\n같은 기능이 없을 수 있으므로 소비자는 0.35.15 이상을 요구해야 한다.\n"
     },
     {
       "id": "b000092",
       "kind": "blank",
-      "start_line": 269,
-      "end_line": 269,
+      "start_line": 273,
+      "end_line": 273,
       "raw": "\n"
     },
     {
       "id": "b000093",
       "kind": "paragraph",
-      "start_line": 270,
-      "end_line": 276,
+      "start_line": 274,
+      "end_line": 280,
       "raw": "`selectionGeometry(extent, shape, first, second, antialias)`는 문서 로컬 좌표의\n두 대각점으로 분리된 `RasterMask`를 생성한다. 사각형과 타원, 역방향 드래그,\n캔버스 바깥 클리핑과 영면적 입력을 처리한다. 안티앨리어싱은 픽셀당 4×4\n고정 표본으로 계산한다. 입력 크기는 기존 래스터 연산과 같은 최대 64MP이며\n유한하지 않은 좌표와 알 수 없는 도형은 오류를 반환한다. 생성된 마스크는\n`combineMasks`, `featherMask`, `maskRaster`와 함께 사용할 수 있다.\n이 API는 문서 편집·UI 도구 연결이나 대형 문서의 타일형 선택을 제공하지 않는다.\n"
     },
     {
       "id": "b000094",
       "kind": "blank",
-      "start_line": 277,
-      "end_line": 278,
+      "start_line": 281,
+      "end_line": 282,
       "raw": "\n\n"
     },
     {
       "id": "b000095",
       "kind": "paragraph",
-      "start_line": 279,
-      "end_line": 285,
+      "start_line": 283,
+      "end_line": 289,
       "raw": "`selectionPolygon(extent, points, antialias)`는 마지막 점과 첫 점을 연결한\n경로를 짝수·홀수 규칙으로 채운 분리 마스크를 반환한다. 방향과 자체 교차에\n관계없이 4×4 고정 표본을 사용하며 안티앨리어싱을 끄면 픽셀 중심을 사용한다.\n캔버스 밖은 잘라내고 점은 3개 이상 65,536개 이하, 좌표 절댓값은 10억 이하로\n제한한다. 보이는 행과 표본당 변 검사 횟수가 합계 5천만을 넘으면 오류를\n반환한다. 이 제한은 비용을 예측하기 위한 것이며 타일형 선택이나 입력 제스처,\n에지 스냅을 구현한 것은 아니다. 기존 `combineMasks`로 다른 선택과 결합한다.\n"
     },
     {
       "id": "b000096",
       "kind": "blank",
-      "start_line": 286,
-      "end_line": 286,
+      "start_line": 290,
+      "end_line": 290,
       "raw": "\n"
     },
     {
       "id": "b000097",
       "kind": "heading",
-      "start_line": 287,
-      "end_line": 287,
+      "start_line": 291,
+      "end_line": 291,
       "raw": "### 마술봉 선택\n",
       "level": 3,
       "title": "마술봉 선택"
@@ -716,29 +716,29 @@
     {
       "id": "b000098",
       "kind": "blank",
-      "start_line": 288,
-      "end_line": 288,
+      "start_line": 292,
+      "end_line": 292,
       "raw": "\n"
     },
     {
       "id": "b000099",
       "kind": "paragraph",
-      "start_line": 289,
-      "end_line": 295,
+      "start_line": 293,
+      "end_line": 299,
       "raw": "`selectionWand(pixels, seed, tolerance, contiguous)`는 분리된 선택 마스크를\n반환한다. 허용 오차는 0부터 1까지이며 각 픽셀의 premultiplied RGB와 알파의\n최대 채널 차이로 판정한다. 완전히 투명한 픽셀의 숨겨진 RGB는 비교에 영향을\n주지 않는다. 연속 모드는 상하좌우 연결 영역만 선택하고 전체 모드는 떨어진\n일치 픽셀도 선택한다. 유효하지 않은 좌표·오차와 64MP를 초과하는 래스터는\n오류다. 기존 `floodMask`의 RGB 비교 계약은 변경하지 않는다. 이 API를 사용하려면\niiSharedCanvas Native 0.35.16 이상을 요구해야 한다.\n"
     },
     {
       "id": "b000100",
       "kind": "blank",
-      "start_line": 296,
-      "end_line": 296,
+      "start_line": 300,
+      "end_line": 300,
       "raw": "\n"
     },
     {
       "id": "b000101",
       "kind": "heading",
-      "start_line": 297,
-      "end_line": 297,
+      "start_line": 301,
+      "end_line": 301,
       "raw": "### 좌표 기반 그라디언트\n",
       "level": 3,
       "title": "좌표 기반 그라디언트"
@@ -746,29 +746,29 @@
     {
       "id": "b000102",
       "kind": "blank",
-      "start_line": 298,
-      "end_line": 298,
+      "start_line": 302,
+      "end_line": 302,
       "raw": "\n"
     },
     {
       "id": "b000103",
       "kind": "paragraph",
-      "start_line": 299,
-      "end_line": 306,
+      "start_line": 303,
+      "end_line": 310,
       "raw": "`gradientRaster(extent, definition)`는 문서 로컬 좌표의 시작점과 끝점,\n선형 또는 방사형 방식, 단색 범위 고정 또는 반복, 2–256개의 엄격히 증가하는\n색상 정지점과 불투명도로 분리된 래스터를 만든다. 픽셀 중심을 샘플링하고\nRGBA는 premultiplied 상태로 보간한 뒤 비연관 색상으로 반환하여 투명 색상에\n숨겨진 RGB가 경계를 오염시키지 않게 한다. 잘못된 좌표·정지점·불투명도,\n같은 시작·끝점과 64MP를 초과하는 크기는 거부한다. 선택 적용은 `maskRaster`로\n별도 수행하며 문서 편집 및 레이어 블렌딩은 호출자의 책임이다. 이 API를\n사용하려면 iiSharedCanvas Native 0.35.17 이상을 요구해야 한다.\n"
     },
     {
       "id": "b000104",
       "kind": "blank",
-      "start_line": 307,
-      "end_line": 308,
+      "start_line": 311,
+      "end_line": 312,
       "raw": "\n\n"
     },
     {
       "id": "b000105",
       "kind": "heading",
-      "start_line": 309,
-      "end_line": 309,
+      "start_line": 313,
+      "end_line": 313,
       "raw": "### Magnetic selection path\n",
       "level": 3,
       "title": "Magnetic selection path"
@@ -776,29 +776,29 @@
     {
       "id": "b000106",
       "kind": "blank",
-      "start_line": 310,
-      "end_line": 310,
+      "start_line": 314,
+      "end_line": 314,
       "raw": "\n"
     },
     {
       "id": "b000107",
       "kind": "paragraph",
-      "start_line": 311,
-      "end_line": 318,
+      "start_line": 315,
+      "end_line": 322,
       "raw": "`magneticSelectionPath` traces a detached raster path using premultiplied RGBA\nedge strengths and a deterministic bounded shortest-path search. Its search radius\nis expressed in source pixels; low-contrast input falls back to a straight segment.\nThe caller supplies its reference frame and decides when to place anchors or apply\nthe resulting path as a selection. Invalid input, an oversized search rectangle,\nand allocation failure return an error without changing document data. The search\nis limited to at most 1,048,576 pixels and source images to 64 megapixels. This is\na synchronous primitive; callers should bound or schedule preview work.\n"
     },
     {
       "id": "b000108",
       "kind": "blank",
-      "start_line": 319,
-      "end_line": 320,
+      "start_line": 323,
+      "end_line": 324,
       "raw": "\n\n"
     },
     {
       "id": "b000109",
       "kind": "heading",
-      "start_line": 321,
-      "end_line": 321,
+      "start_line": 325,
+      "end_line": 325,
       "raw": "### Finite canvas reframe\n",
       "level": 3,
       "title": "Finite canvas reframe"
@@ -806,29 +806,29 @@
     {
       "id": "b000110",
       "kind": "blank",
-      "start_line": 322,
-      "end_line": 322,
+      "start_line": 326,
+      "end_line": 326,
       "raw": "\n"
     },
     {
       "id": "b000111",
       "kind": "paragraph",
-      "start_line": 323,
-      "end_line": 330,
+      "start_line": 327,
+      "end_line": 334,
       "raw": "`DocumentEditor::reframeCanvas` changes the finite canvas extent to a contained\ninteger region without deleting source assets. It translates loose layer transforms\nand unlinked world-space masks, and shifts artboard origins so grouped layers retain\ntheir local coordinates. Motion keyframes, frame references, and asset pixels remain\nunchanged. Invalid, empty, out-of-bounds, and infinite-canvas regions are rejected\nwithout mutation. Dissolve layers are rejected for nonzero origin shifts because their\nworld-coordinate pattern would otherwise change. This operation is a non-destructive\nreframe, not perspective correction or destructive pixel trimming.\n"
     },
     {
       "id": "b000112",
       "kind": "blank",
-      "start_line": 331,
-      "end_line": 332,
+      "start_line": 335,
+      "end_line": 336,
       "raw": "\n\n"
     },
     {
       "id": "b000113",
       "kind": "heading",
-      "start_line": 333,
-      "end_line": 333,
+      "start_line": 337,
+      "end_line": 337,
       "raw": "### 브러시 획 상태 스냅샷\n",
       "level": 3,
       "title": "브러시 획 상태 스냅샷"
@@ -836,29 +836,29 @@
     {
       "id": "b000114",
       "kind": "blank",
-      "start_line": 334,
-      "end_line": 334,
+      "start_line": 338,
+      "end_line": 338,
       "raw": "\n"
     },
     {
       "id": "b000115",
       "kind": "paragraph",
-      "start_line": 335,
-      "end_line": 339,
+      "start_line": 339,
+      "end_line": 343,
       "raw": "문서에 직접 바인딩한 `BitmapEditor`의 활성 획에서 `currentStrokeBrushState()`는\n실제로 적용하는 크기·색·재료·입력 반응과 현재 획의 난수 시드를 값으로 반환한다.\n획이 없거나 파일 트랜잭션에 바인딩한 경우에는 빈 값을 반환한다. 이 값은 임시 작성\n도구의 재렌더링에 사용할 수 있으며 입력 표본이나 문서 변경을 보관하지 않는다.\n호출자는 획 시작 픽셀, 미리보기와 이력의 원자성을 별도로 관리한다.\n"
     },
     {
       "id": "b000116",
       "kind": "blank",
-      "start_line": 340,
-      "end_line": 341,
+      "start_line": 344,
+      "end_line": 345,
       "raw": "\n\n"
     },
     {
       "id": "b000117",
       "kind": "heading",
-      "start_line": 342,
-      "end_line": 342,
+      "start_line": 346,
+      "end_line": 346,
       "raw": "### 이진 마스크 경계 앤티앨리어싱\n",
       "level": 3,
       "title": "이진 마스크 경계 앤티앨리어싱"
@@ -866,29 +866,29 @@
     {
       "id": "b000118",
       "kind": "blank",
-      "start_line": 343,
-      "end_line": 343,
+      "start_line": 347,
+      "end_line": 347,
       "raw": "\n"
     },
     {
       "id": "b000119",
       "kind": "paragraph",
-      "start_line": 344,
-      "end_line": 349,
+      "start_line": 348,
+      "end_line": 353,
       "raw": "`antialiasBinaryMask`는 0과 255로만 구성된 분리된 마스크에서 이웃 픽셀 중심의\n이중선형 보간값 0.5를 경계로 삼아 각 픽셀에 4×4 서브픽셀 커버리지를 계산한다.\n가로·세로로 정렬된 직선과 문서 가장자리는 유지하고 대각선·모서리는 16단계의\n결정적인 부분 커버리지로 재구성한다. 원래 이미지의 숨은 벡터 경계를 복구하는\n기능은 아니다. 유효하지 않거나 부분 커버리지가 이미 포함된 입력과 64MP 초과는\n거부하며 입력은 변경하지 않는다. 기존 선택 마스크와의 합성은 호출자가 처리한다.\n"
     },
     {
       "id": "b000120",
       "kind": "blank",
-      "start_line": 350,
-      "end_line": 351,
+      "start_line": 354,
+      "end_line": 355,
       "raw": "\n\n"
     },
     {
       "id": "b000121",
       "kind": "heading",
-      "start_line": 352,
-      "end_line": 352,
+      "start_line": 356,
+      "end_line": 356,
       "raw": "## 선택 영역 타일 마스크\n",
       "level": 2,
       "title": "선택 영역 타일 마스크"
@@ -896,99 +896,99 @@
     {
       "id": "b000122",
       "kind": "blank",
-      "start_line": 353,
-      "end_line": 353,
+      "start_line": 357,
+      "end_line": 357,
       "raw": "\n"
     },
     {
       "id": "b000123",
       "kind": "paragraph",
-      "start_line": 354,
-      "end_line": 360,
+      "start_line": 358,
+      "end_line": 364,
       "raw": "`TiledMask::rectangle`, `TiledMask::ellipse`와 `TiledMask::polygon`은 유한한 문서 좌표 영역과 도형 경계를 받아 64×64\n타일의 불변 선택 마스크를 만든다. 영역 전체가 같은 커버리지인 경우 기본값으로,\n단색 타일은 한 값으로, 경계 타일만 픽셀 배열로 저장한다. 복사는 불변 데이터를\n공유하며 `combine`의 교체·더하기·빼기·교차와 `inverted`는 새 값을 반환한다.\n좌표 밖 커버리지는 0이며 영역과 크기가 같은 마스크끼리만 결합할 수 있다.\n`coverage`는 문서 좌표를 사용한다. `materialize`는 요청한 영역만 조밀한 마스크로\n변환하고 영역 밖은 0으로 채우며 요청당 최대 64MP를 허용한다.\n"
     },
     {
       "id": "b000124",
       "kind": "blank",
-      "start_line": 361,
-      "end_line": 361,
+      "start_line": 365,
+      "end_line": 365,
       "raw": "\n"
     },
     {
       "id": "b000125",
       "kind": "paragraph",
-      "start_line": 362,
-      "end_line": 370,
+      "start_line": 366,
+      "end_line": 374,
       "raw": "기본 예산은 표현된 타일 65,536개와 조밀 타일 데이터 32MiB다. 타일 메타데이터,\n할당자와 결과 배열의 일시 메모리는 포함하지 않는다. 작업이 예산을 넘거나 입력이\n잘못되면 오류를 반환하고 기존 마스크는 변경하지 않는다. 전체 영역 사각 선택은\n타일을 만들지 않지만, 그 밖의 매우 큰 사각 영역은 타일 개수 한도로 거부될 수 있다.\n타원은 캔버스 밖 도형도 원래의 중심과 반지름을 유지해 클리핑한다.\n다각형은 최대 65,536개 정점과 전체 타일에서 최대 5천만 회의 경계 스캔을\n허용하며, 캔버스 밖 점과 자기 교차를 기존 조밀 다각형과 같은 규칙으로 처리한다.\n이 API는 사각·타원·다각형 선택과 불리언 연산의 기반이다. 앱 도구 연결과\n청크 획의 선택·이력 처리는 이를 사용하는 애플리케이션이 별도로 보장해야 한다.\n"
     },
     {
       "id": "b000126",
-      "kind": "blank",
-      "start_line": 371,
-      "end_line": 371,
-      "raw": "\n"
-    },
-    {
-      "id": "b000127",
-      "kind": "paragraph",
-      "start_line": 372,
-      "end_line": 374,
-      "raw": "작은 크기의 무작위 사각·타원·다각형 선택은 기존 조밀 픽셀 기준과 비교하고,\n네 결합 연산·반전·음수 원점·타일 경계·큰 영역·예산 및 유효하지 않은 입력을\n검사한다. 플랫폼별 실제 실행은 이 검사에 포함되지 않는다.\n"
-    },
-    {
-      "id": "b000128",
       "kind": "blank",
       "start_line": 375,
       "end_line": 375,
       "raw": "\n"
     },
     {
-      "id": "b000129",
+      "id": "b000127",
       "kind": "paragraph",
       "start_line": 376,
-      "end_line": 387,
+      "end_line": 378,
+      "raw": "작은 크기의 무작위 사각·타원·다각형 선택은 기존 조밀 픽셀 기준과 비교하고,\n네 결합 연산·반전·음수 원점·타일 경계·큰 영역·예산 및 유효하지 않은 입력을\n검사한다. 플랫폼별 실제 실행은 이 검사에 포함되지 않는다.\n"
+    },
+    {
+      "id": "b000128",
+      "kind": "blank",
+      "start_line": 379,
+      "end_line": 379,
+      "raw": "\n"
+    },
+    {
+      "id": "b000129",
+      "kind": "paragraph",
+      "start_line": 380,
+      "end_line": 391,
       "raw": "`equivalent`는 서로 다른 기본값·타일 표현이어도 실제 영역의 커버리지를 비교한다.\n`feathered`는 기존 조밀 `featherMask`와 같은 픽셀 결과를 내며 유효 영역과\n여유 경계만 처리한다. 계산 영역이 16MP를 넘으면 거부하고, 균일한 마스크는\n추가 버퍼 없이 유지한다. 반경은 0부터 256까지 허용한다.\n`fromRaster`는 문서 좌표의 제한된 래스터 커버리지와 영역 밖 기본 커버리지를\n불변 타일 마스크로 가져온다. 소스는 최대 64MP이며 도메인 밖은 잘린다. 타일\n수와 조밀 저장량 예산은 다른 타일 연산과 동일하게 적용된다.\n`nonzeroBounds`는 0이 아닌 커버리지를 포함하는 문서 좌표의 범위를 반환하며,\n암묵적 배경이 0이 아니면 안전을 위해 전체 도메인을 반환한다. 빈 마스크는\n범위가 없다. 이를 사용한 작업에도 별도의 출력 크기·이력 예산이 필요하다.\n`storage_bytes`는 이력 예산 산정에 쓸 수 있는 보수적인 소유 페이로드 추정치이며\n공유되는 타일을 각 마스크에서 다시 계산하고 할당자 오버헤드는 포함하지 않는다.\n"
     },
     {
       "id": "b000130",
       "kind": "blank",
-      "start_line": 388,
-      "end_line": 388,
+      "start_line": 392,
+      "end_line": 392,
       "raw": "\n"
     },
     {
       "id": "b000131",
       "kind": "paragraph",
-      "start_line": 389,
-      "end_line": 397,
+      "start_line": 393,
+      "end_line": 401,
       "raw": "`TiledMask::patched`는 문서 좌표의 래스터 커버리지 조각을 입력 순서대로 적용한\n새 마스크를 원자적으로 반환한다. 도메인 밖은 잘리고, 잘못된 크기나 합계 16MP를\n초과한 조각 또는 타일 저장 예산 초과는 원본을 바꾸지 않고 거부한다.\n`TiledMaskEditor`는 분리된 마스크에 기존 브러시 엔진의 입력·타일 스트로크 합성을\n사용해 붓과 지우개를 적용한다. 진행 중 커버리지는 `coverage`, 확정된 마스크는\n`mask`로 조회한다. 획 취소와 로컬 Undo/Redo는 원래 문서를 수정하지 않는다.\n기본 작업·이력 예산은 64MiB이며 타일 payload의 보수적 추정치로 산정한다.\n예산·입력 오류는 획을 적용하지 않는다. 이 편집기는 애플리케이션의 문서 이력과\n별도이므로 앱은 확정된 마스크를 자체 Undo/Redo 트랜잭션으로 연결해야 한다.\n"
     },
     {
       "id": "b000132",
       "kind": "blank",
-      "start_line": 398,
-      "end_line": 398,
+      "start_line": 402,
+      "end_line": 402,
       "raw": "\n"
     },
     {
       "id": "b000133",
       "kind": "paragraph",
-      "start_line": 399,
-      "end_line": 402,
+      "start_line": 403,
+      "end_line": 406,
       "raw": "`TiledMask::reframed`는 현재 도메인 내부의 사각형을 잘라 지정한 새 원점에\n배치한다. 암묵적 배경을 유지하며 원본은 변경하지 않는다. 도메인 전체의 원점\n이동은 타일 데이터를 공유하고, 부분 자르기는 표현된 타일에서 최대 16MP의\n픽셀을 검사한다. 그 한도나 타일 저장 예산을 넘으면 변경 없이 오류를 반환한다.\n"
     },
     {
       "id": "b000134",
       "kind": "blank",
-      "start_line": 403,
-      "end_line": 403,
+      "start_line": 407,
+      "end_line": 407,
       "raw": "\n"
     },
     {
       "id": "b000135",
       "kind": "heading",
-      "start_line": 404,
-      "end_line": 404,
+      "start_line": 408,
+      "end_line": 408,
       "raw": "## Windows 공유 구성의 할당 검사\n",
       "level": 2,
       "title": "Windows 공유 구성의 할당 검사"
@@ -996,29 +996,29 @@
     {
       "id": "b000136",
       "kind": "blank",
-      "start_line": 405,
-      "end_line": 405,
+      "start_line": 409,
+      "end_line": 409,
       "raw": "\n"
     },
     {
       "id": "b000137",
       "kind": "paragraph",
-      "start_line": 406,
-      "end_line": 415,
+      "start_line": 410,
+      "end_line": 419,
       "raw": "MSVC의 Windows 공유 라이브러리는 실행 파일의 전역 `operator new`를 자동으로\n사용하지 않는다. 할당 계측이 필요한 네이티브 검사는 해당 검사 프로세스에서만\nCanvas와 로드된 PaintEngine DLL의 `malloc`·`free` 가져오기 함수를 검사 할당자에\n연결한다. `malloc` 실패는 null로 반환해 C 할당 계약을 지킨다. 이는 해당 DLL에서\n직접 호출한 C 할당도 포함하며 다른 DLL이나 전체 프로세스의 메모리 사용량을\n측정하지 않는다. 설치 파일과 제품 DLL은 변경하지 않는다. 별도 계약 검사는 양쪽\n라이브러리의 할당 관찰과 실패 전파, 선택된 DLL 경로를 확인한다. 설치된 공유 패키지를 사용하는\n파일 영역·네이티브 소비자 검사에도 같은 보조 코드를 연결한다. 정적 구성 및 다른\n플랫폼에는 이 Windows 전용 검사 보조 코드를 연결하지 않는다.\n현재 0.53 소스의 독립 소비자 검사는 같은 0.53 계열 설치 패키지를 요구한다.\n"
     },
     {
       "id": "b000138",
       "kind": "blank",
-      "start_line": 416,
-      "end_line": 416,
+      "start_line": 420,
+      "end_line": 420,
       "raw": "\n"
     },
     {
       "id": "b000139",
       "kind": "paragraph",
-      "start_line": 417,
-      "end_line": 420,
+      "start_line": 421,
+      "end_line": 424,
       "raw": "파일 검사 픽스처의 한글 이름은 UTF-8 경로로 명시해 Windows 활성 코드 페이지에\n의존하지 않는다. 비트맵 이력의 파일 게시 실패 검사는 Windows에서 열린 SQLite\n디렉터리를 이동하는 대신 경쟁 쓰기 트랜잭션을 사용하며, 거부 뒤 메모리 상태와\n디스크 내용을 다시 확인한다. 다른 플랫폼은 기존 디렉터리 이동 검사를 유지한다.\n"
     }
   ],
@@ -1037,7 +1037,7 @@
       "level": 2,
       "title": "전환이 남은 범위",
       "anchor": "전환이-남은-범위",
-      "start_line": 228
+      "start_line": 232
     },
     {
       "block_id": "b000077",
@@ -1045,7 +1045,7 @@
       "level": 2,
       "title": "작업 파일과 에이전트 CLI 0.35.0",
       "anchor": "작업-파일과-에이전트-cli-0350",
-      "start_line": 253
+      "start_line": 257
     },
     {
       "block_id": "b000081",
@@ -1053,7 +1053,7 @@
       "level": 2,
       "title": "링크된 소스 리소스와 테스트 작업 자원",
       "anchor": "링크된-소스-리소스와-테스트-작업-자원",
-      "start_line": 257
+      "start_line": 261
     },
     {
       "block_id": "b000089",
@@ -1061,7 +1061,7 @@
       "level": 2,
       "title": "사각형·타원 선택 마스크",
       "anchor": "사각형타원-선택-마스크",
-      "start_line": 265
+      "start_line": 269
     },
     {
       "block_id": "b000097",
@@ -1069,7 +1069,7 @@
       "level": 3,
       "title": "마술봉 선택",
       "anchor": "마술봉-선택",
-      "start_line": 287
+      "start_line": 291
     },
     {
       "block_id": "b000101",
@@ -1077,7 +1077,7 @@
       "level": 3,
       "title": "좌표 기반 그라디언트",
       "anchor": "좌표-기반-그라디언트",
-      "start_line": 297
+      "start_line": 301
     },
     {
       "block_id": "b000105",
@@ -1085,7 +1085,7 @@
       "level": 3,
       "title": "Magnetic selection path",
       "anchor": "magnetic-selection-path",
-      "start_line": 309
+      "start_line": 313
     },
     {
       "block_id": "b000109",
@@ -1093,7 +1093,7 @@
       "level": 3,
       "title": "Finite canvas reframe",
       "anchor": "finite-canvas-reframe",
-      "start_line": 321
+      "start_line": 325
     },
     {
       "block_id": "b000113",
@@ -1101,7 +1101,7 @@
       "level": 3,
       "title": "브러시 획 상태 스냅샷",
       "anchor": "브러시-획-상태-스냅샷",
-      "start_line": 333
+      "start_line": 337
     },
     {
       "block_id": "b000117",
@@ -1109,7 +1109,7 @@
       "level": 3,
       "title": "이진 마스크 경계 앤티앨리어싱",
       "anchor": "이진-마스크-경계-앤티앨리어싱",
-      "start_line": 342
+      "start_line": 346
     },
     {
       "block_id": "b000121",
@@ -1117,7 +1117,7 @@
       "level": 2,
       "title": "선택 영역 타일 마스크",
       "anchor": "선택-영역-타일-마스크",
-      "start_line": 352
+      "start_line": 356
     },
     {
       "block_id": "b000135",
@@ -1125,7 +1125,7 @@
       "level": 2,
       "title": "Windows 공유 구성의 할당 검사",
       "anchor": "windows-공유-구성의-할당-검사",
-      "start_line": 404
+      "start_line": 408
     }
   ],
   "indexes": {
@@ -1195,231 +1195,231 @@
       },
       {
         "block_id": "b000023",
-        "line": 105,
+        "line": 109,
         "text": "버전의 제자리 업그레이드는 변경하지 않는다. CLI는 성공 0, 읽기·검증·저장",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000025",
-        "line": 118,
+        "line": 122,
         "text": "링크를 대상으로 허용하지 않는다. 정확한 지원 형식과 변환 손실은",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000035",
-        "line": 154,
+        "line": 158,
         "text": "앱 이력의 자동 전환을 제공하지 않는다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000043",
-        "line": 172,
+        "line": 176,
         "text": "자동 수집하지 않으며 지원하는 명령과 파일·메모리 비용의 경계를 확인해야 한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000049",
-        "line": 182,
+        "line": 186,
         "text": "ChunkedBitmapEditor의 공개 객체 배치가 바뀌므로 소비자를 재빌드해야 한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000055",
-        "line": 195,
+        "line": 199,
         "text": "편집기 객체의 크기가 바뀌므로 소비자를 재빌드해야 한다. [입력 계약](BITMAP_INPUT.md)을 참조한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000061",
-        "line": 211,
+        "line": 215,
         "text": "설치 소비자는 `find_package(iiSharedCanvasNative CONFIG REQUIRED)`와",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000063",
-        "line": 217,
+        "line": 221,
         "text": "일반 탐색과 렌더링은 저장 리비전을 바꾸지 않는다. 브러시 입력 궤적은 문서에 저장하지 않는다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000067",
-        "line": 225,
+        "line": 229,
         "text": "두 ABI를 섞어 연결해서는 안 된다. 소비자는 해당 exported target의 정의와 헤더를 함께 사용한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000071",
-        "line": 231,
+        "line": 235,
         "text": "아직 기존 패키지의 모든 기능을 대체하지 않는다. 편집 가능한 SVG/SVGZ 가져오기, SVG/PDF",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000071",
-        "line": 236,
+        "line": 240,
         "text": "대체 구현 및 테스트에서 확인해야 한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000075",
-        "line": 248,
+        "line": 252,
         "text": "편집이나 저장 성능의 목표 시간을 뜻하지 않는다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000083",
-        "line": 259,
+        "line": 263,
         "text": "소스 트리의 `resources/`가 워크스페이스 디렉터리에 대한 심볼릭 링크여도 설치본은 링크 대신 실제 리소스 내용을 포함한다. 설치 시 리소스 루트의 실제 경로를 확인하고 내용을 설치 접두 경로의 `share/iiSharedCanvas/resources`에 복사한다. `.iisacc-`로 시작하는 자원 경로는 임시 작업용으로 예약되며 설치본에서 제외한다. Finder의 `.DS_Store`는 사용자 자원이 아닌 운영체제 메타데이터이므로 어느 깊이에서도 설치하지 않는다. `iiSharedCanvas.ResourcesInstall`은 별도의 임시 접두 경로에 설치하고 필요한 리소스의 내용과 경로 독립성을 검사한다. 절대 또는 상위 디렉터리를 포함한 설치 데이터 경로에서는 안전한 임시 설치 검사를 명시적으로 건너뛴다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000091",
-        "line": 268,
+        "line": 272,
         "text": "같은 기능이 없을 수 있으므로 소비자는 0.35.15 이상을 요구해야 한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000093",
-        "line": 276,
+        "line": 280,
         "text": "이 API는 문서 편집·UI 도구 연결이나 대형 문서의 타일형 선택을 제공하지 않는다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000099",
-        "line": 294,
+        "line": 298,
         "text": "오류다. 기존 `floodMask`의 RGB 비교 계약은 변경하지 않는다. 이 API를 사용하려면",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000099",
-        "line": 295,
+        "line": 299,
         "text": "iiSharedCanvas Native 0.35.16 이상을 요구해야 한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000103",
-        "line": 306,
+        "line": 310,
         "text": "사용하려면 iiSharedCanvas Native 0.35.17 이상을 요구해야 한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000107",
-        "line": 318,
+        "line": 322,
         "text": "a synchronous primitive; callers should bound or schedule preview work.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000115",
-        "line": 338,
+        "line": 342,
         "text": "도구의 재렌더링에 사용할 수 있으며 입력 표본이나 문서 변경을 보관하지 않는다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000119",
-        "line": 349,
+        "line": 353,
         "text": "거부하며 입력은 변경하지 않는다. 기존 선택 마스크와의 합성은 호출자가 처리한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000125",
-        "line": 363,
+        "line": 367,
         "text": "할당자와 결과 배열의 일시 메모리는 포함하지 않는다. 작업이 예산을 넘거나 입력이",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000125",
-        "line": 364,
+        "line": 368,
         "text": "잘못되면 오류를 반환하고 기존 마스크는 변경하지 않는다. 전체 영역 사각 선택은",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000125",
-        "line": 370,
+        "line": 374,
         "text": "청크 획의 선택·이력 처리는 이를 사용하는 애플리케이션이 별도로 보장해야 한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000129",
-        "line": 387,
+        "line": 391,
         "text": "공유되는 타일을 각 마스크에서 다시 계산하고 할당자 오버헤드는 포함하지 않는다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000131",
-        "line": 394,
+        "line": 398,
         "text": "`mask`로 조회한다. 획 취소와 로컬 Undo/Redo는 원래 문서를 수정하지 않는다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000131",
-        "line": 396,
+        "line": 400,
         "text": "예산·입력 오류는 획을 적용하지 않는다. 이 편집기는 애플리케이션의 문서 이력과",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000131",
-        "line": 397,
+        "line": 401,
         "text": "별도이므로 앱은 확정된 마스크를 자체 Undo/Redo 트랜잭션으로 연결해야 한다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000133",
-        "line": 400,
+        "line": 404,
         "text": "배치한다. 암묵적 배경을 유지하며 원본은 변경하지 않는다. 도메인 전체의 원점",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000137",
-        "line": 407,
+        "line": 411,
         "text": "사용하지 않는다. 할당 계측이 필요한 네이티브 검사는 해당 검사 프로세스에서만",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000137",
-        "line": 411,
+        "line": 415,
         "text": "측정하지 않는다. 설치 파일과 제품 DLL은 변경하지 않는다. 별도 계약 검사는 양쪽",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000137",
-        "line": 414,
+        "line": 418,
         "text": "플랫폼에는 이 Windows 전용 검사 보조 코드를 연결하지 않는다.",
         "basis": "lexical_match",
         "context": "paragraph"
       },
       {
         "block_id": "b000139",
-        "line": 418,
+        "line": 422,
         "text": "의존하지 않는다. 비트맵 이력의 파일 게시 실패 검사는 Windows에서 열린 SQLite",
         "basis": "lexical_match",
         "context": "paragraph"
@@ -1453,147 +1453,147 @@
         "label": "IISC 업그레이드 CLI",
         "target": "IISC_UPGRADE_CLI.md",
         "kind": "relative",
-        "line": 108
+        "line": 112
       },
       {
         "block_id": "b000025",
         "label": "가져오기 CLI",
         "target": "LAYERED_IMPORT_CLI.md",
         "kind": "relative",
-        "line": 119
+        "line": 123
       },
       {
         "block_id": "b000025",
         "label": "PSD 내보내기 CLI",
         "target": "PSD_EXPORT_CLI.md",
         "kind": "relative",
-        "line": 119
+        "line": 123
       },
       {
         "block_id": "b000027",
         "label": "프레임 오버레이",
         "target": "FRAME_OVERLAY.md",
         "kind": "relative",
-        "line": 123
+        "line": 127
       },
       {
         "block_id": "b000027",
         "label": "문서 공통 이력",
         "target": "DOCUMENT_HISTORY.md",
         "kind": "relative",
-        "line": 129
+        "line": 133
       },
       {
         "block_id": "b000029",
         "label": "문서 공통 이력",
         "target": "DOCUMENT_HISTORY.md",
         "kind": "relative",
-        "line": 138
+        "line": 142
       },
       {
         "block_id": "b000031",
         "label": "문서 공통 이력",
         "target": "DOCUMENT_HISTORY.md",
         "kind": "relative",
-        "line": 144
+        "line": 148
       },
       {
         "block_id": "b000033",
         "label": "문서 공통 이력",
         "target": "DOCUMENT_HISTORY.md",
         "kind": "relative",
-        "line": 149
+        "line": 153
       },
       {
         "block_id": "b000035",
         "label": "문서 공통 이력",
         "target": "DOCUMENT_HISTORY.md",
         "kind": "relative",
-        "line": 151
+        "line": 155
       },
       {
         "block_id": "b000037",
         "label": "파일 레이어 편집",
         "target": "LAYER_FILE_EDITS.md",
         "kind": "relative",
-        "line": 159
+        "line": 163
       },
       {
         "block_id": "b000039",
         "label": "마스크 영역 렌더링",
         "target": "MASK_REGIONS.md",
         "kind": "relative",
-        "line": 163
+        "line": 167
       },
       {
         "block_id": "b000041",
         "label": "문서 공통 이력",
         "target": "DOCUMENT_HISTORY.md",
         "kind": "relative",
-        "line": 168
+        "line": 172
       },
       {
         "block_id": "b000043",
         "label": "문서 공통 이력",
         "target": "DOCUMENT_HISTORY.md",
         "kind": "relative",
-        "line": 170
+        "line": 174
       },
       {
         "block_id": "b000045",
         "label": "사설 작업 형식 2와 에이전트 CLI",
         "target": "WORKING_FILE_TILES.md",
         "kind": "relative",
-        "line": 174
+        "line": 178
       },
       {
         "block_id": "b000045",
         "label": "파일 바인딩 픽셀 영역 편집",
         "target": "BITMAP_FILE_REGIONS.md",
         "kind": "relative",
-        "line": 175
+        "line": 179
       },
       {
         "block_id": "b000047",
         "label": "미리보기 세션",
         "target": "PIXEL_PREVIEW.md",
         "kind": "relative",
-        "line": 179
+        "line": 183
       },
       {
         "block_id": "b000049",
         "label": "비트맵 영역 편집과 이력",
         "target": "BITMAP_HISTORY.md",
         "kind": "relative",
-        "line": 184
+        "line": 188
       },
       {
         "block_id": "b000051",
         "label": "획 시계",
         "target": "BITMAP_CLOCK.md",
         "kind": "relative",
-        "line": 187
+        "line": 191
       },
       {
         "block_id": "b000053",
         "label": "젖은 브러시 계약",
         "target": "BITMAP_WET_BRUSH.md",
         "kind": "relative",
-        "line": 191
+        "line": 195
       },
       {
         "block_id": "b000055",
         "label": "입력 계약",
         "target": "BITMAP_INPUT.md",
         "kind": "relative",
-        "line": 195
+        "line": 199
       },
       {
         "block_id": "b000079",
         "label": "WORKING_FILE_TILES",
         "target": "WORKING_FILE_TILES.md",
         "kind": "relative",
-        "line": 255
+        "line": 259
       }
     ],
     "tables": []
