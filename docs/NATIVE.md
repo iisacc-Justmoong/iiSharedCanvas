@@ -423,9 +423,12 @@ Canvas와 로드된 PaintEngine DLL의 `malloc`·`free` 가져오기 함수를 �
 디렉터리를 이동하는 대신 경쟁 쓰기 트랜잭션을 사용하며, 거부 뒤 메모리 상태와
 디스크 내용을 다시 확인한다. 다른 플랫폼은 기존 디렉터리 이동 검사를 유지한다.
 
+2026-12-13 macOS arm64의 iiSDKBuilder 빌드와 설치 스테이징은 성공했다. 전체 CTest 182건 중 181건이 통과했고, `iiSharedCanvas.Native.SharedLink`는 같은 `libsharpyuv`의 두 경로를 CMake가 충돌로 분류해 실패했다. 두 파일의 SHA-256은 같지만 이 사실만으로 경로 충돌을 해결된 것으로 보지 않는다. Windows DLL 실행과 Windows 시험의 재검증은 이 macOS 결과에 포함되지 않는다.
+
 ---
 수정: Codex (GPT-6) · 2026-12-13 21:54 KST · Windows 공유 DLL 시험과 런타임 선택 계약 병합
 
 ## 작성·변경 기록
 
 - 변경: Codex | 2026-12-13T21:54:08+09:00 | Windows 공유 할당과 선택된 런타임 DLL의 검증 이력을 통합한다.
+- 변경: Codex | 2026-12-13T23:12:13+09:00 | macOS 전체 회귀의 통과 범위와 중복 코덱 경로 실패를 기록한다.
