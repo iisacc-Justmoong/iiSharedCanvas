@@ -692,6 +692,19 @@ using TimelineClip = std::variant<
     TimelineSubtitleClip,
     TimelineDataClip>;
 
+class TimelineClipView;
+class TimelineConstClipView;
+// Declare exported functions before their friend declarations so MSVC sees
+// the same DLL linkage for the class definition and its consumers.
+IISHAREDCANVAS_EXPORT std::optional<TimelineStreamKind> timelineClipKind(
+    TimelineClipView clip) noexcept;
+IISHAREDCANVAS_EXPORT std::optional<TimelineStreamKind> timelineClipKind(
+    TimelineConstClipView clip) noexcept;
+IISHAREDCANVAS_EXPORT TimelineClipProperties &timelineClipProperties(
+    TimelineClipView clip) noexcept;
+IISHAREDCANVAS_EXPORT const TimelineClipProperties &timelineClipProperties(
+    TimelineConstClipView clip) noexcept;
+
 class IISHAREDCANVAS_EXPORT TimelineClipView final {
 public:
     TimelineClipView() = default;
@@ -715,9 +728,9 @@ private:
 
     Pointer m_pointer;
 
-    friend std::optional<TimelineStreamKind> timelineClipKind(
+    friend IISHAREDCANVAS_EXPORT std::optional<TimelineStreamKind> timelineClipKind(
         TimelineClipView) noexcept;
-    friend TimelineClipProperties &timelineClipProperties(TimelineClipView) noexcept;
+    friend IISHAREDCANVAS_EXPORT TimelineClipProperties &timelineClipProperties(TimelineClipView) noexcept;
 };
 
 class IISHAREDCANVAS_EXPORT TimelineConstClipView final {
@@ -743,9 +756,9 @@ private:
 
     Pointer m_pointer;
 
-    friend std::optional<TimelineStreamKind> timelineClipKind(
+    friend IISHAREDCANVAS_EXPORT std::optional<TimelineStreamKind> timelineClipKind(
         TimelineConstClipView) noexcept;
-    friend const TimelineClipProperties &timelineClipProperties(
+    friend IISHAREDCANVAS_EXPORT const TimelineClipProperties &timelineClipProperties(
         TimelineConstClipView) noexcept;
 };
 
@@ -1059,10 +1072,6 @@ IISHAREDCANVAS_EXPORT TimelineStreamKind timelineTrackKind(
     const TimelineTrack &track) noexcept;
 IISHAREDCANVAS_EXPORT TimelineStreamKind timelineClipKind(
     const TimelineClip &clip) noexcept;
-IISHAREDCANVAS_EXPORT std::optional<TimelineStreamKind> timelineClipKind(
-    TimelineClipView clip) noexcept;
-IISHAREDCANVAS_EXPORT std::optional<TimelineStreamKind> timelineClipKind(
-    TimelineConstClipView clip) noexcept;
 
 IISHAREDCANVAS_EXPORT TimelineTrackProperties &timelineTrackProperties(
     TimelineTrack &track) noexcept;
@@ -1072,10 +1081,6 @@ IISHAREDCANVAS_EXPORT TimelineClipProperties &timelineClipProperties(
     TimelineClip &clip) noexcept;
 IISHAREDCANVAS_EXPORT const TimelineClipProperties &timelineClipProperties(
     const TimelineClip &clip) noexcept;
-IISHAREDCANVAS_EXPORT TimelineClipProperties &timelineClipProperties(
-    TimelineClipView clip) noexcept;
-IISHAREDCANVAS_EXPORT const TimelineClipProperties &timelineClipProperties(
-    TimelineConstClipView clip) noexcept;
 IISHAREDCANVAS_EXPORT TimelineClipProperties &timelineClipProperties(
     TimelineClipProperties &properties) noexcept;
 IISHAREDCANVAS_EXPORT const TimelineClipProperties &timelineClipProperties(

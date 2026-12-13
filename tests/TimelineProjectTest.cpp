@@ -1,5 +1,9 @@
 #include <iiSharedCanvas.h>
 
+#ifdef BOOST_MP_STANDALONE
+#error "The internal Boost configuration must not propagate to consumers"
+#endif
+
 #include <cmath>
 #include <cstdint>
 #include <iostream>
@@ -418,6 +422,17 @@ iiSharedCanvas::TimelineProject makeProject()
 int main()
 {
     using namespace iiSharedCanvas;
+
+    TimelineVideoClip probe;
+    probe.properties.id = "export-probe";
+    const TimelineVideoClip &constProbe = probe;
+    const TimelineClipView mutableView(&probe);
+    const TimelineConstClipView constView(&constProbe);
+    expect(timelineClipKind(mutableView) == TimelineStreamKind::Video
+               && timelineClipKind(constView) == TimelineStreamKind::Video
+               && &timelineClipProperties(mutableView) == &probe.properties
+               && &timelineClipProperties(constView) == &constProbe.properties,
+           "mutable and const clip view functions must be usable by a shared-library consumer");
 
     TimelineProject project = makeProject();
     expect(validateTimelineProject(project).ok(),

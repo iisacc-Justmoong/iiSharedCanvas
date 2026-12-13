@@ -6,6 +6,7 @@
 #include <optional>
 #include <vector>
 #ifdef IISHAREDCANVAS_NATIVE_API
+#include <Document/DocumentHistory.h>
 #include <iiFileProviderNative.h>
 #include <filesystem>
 #endif
@@ -126,6 +127,7 @@ int main() {
     expect(edit.ok() && applyIiscEdit(replay,edit.bytes).code==IiscErrorCode::None &&
            sample(replay,8)==2 && !sample(replay,3),
            "Incremental journal replay must retain the changed mapping");
+#ifdef IISHAREDCANVAS_NATIVE_API
     auto retained=source;DocumentHistory history(retained);
     expect(history.applyVideoSourceFrames(inserted.plan).changed && !sample(retained,3) &&
            retained.timeline.frameCount==9,"The complete edit must be one history transaction");
@@ -153,6 +155,7 @@ int main() {
     findVideoAsset(changedSource,"movie")->frameRate={12,1};
     expect(sourceHistory.applyVideoSourceFrames(inserted.plan).code==DocumentHistoryCode::Conflict &&
            changedSource.timeline.frameCount==8,"An out-of-band source-rate change invalidates a plan");
+#endif
     auto locked=fixture();locked.relations.locks.setLayer("video",LayerLock::Pixels);
     expect(!planner.execute(locked,"video",VideoSourceFrameOperation::insertBlank,3,32).ok(),
            "A locked source-video layer must reject planning");
@@ -161,11 +164,11 @@ int main() {
     const auto held=planner.execute(trimmed,"video",VideoSourceFrameOperation::duplicate,6,32);
     expect(held.ok() && held.plan.frames==std::vector<std::optional<FrameIndex>>{1,1,2,2,2,2,2},
            "Planning must preserve the trimmed source and held final frame");
+#ifdef IISHAREDCANVAS_NATIVE_API
     const auto second=planner.execute(retained,"video",VideoSourceFrameOperation::remove,3,32);
     expect(second.ok() && history.applyVideoSourceFrames(second.plan).changed && sample(retained,3)==0 &&
            history.undo().changed && !sample(retained,3),
            "Subsequent frame edits must use the explicit mapping and undo independently");
-#ifdef IISHAREDCANVAS_NATIVE_API
     fileHistory(expect);
 #endif
     return failures ? 1 : 0;
