@@ -8,9 +8,10 @@
 namespace {
 using namespace iiSharedCanvas;
 constexpr std::string_view usage =
-    "Usage: iisc-import [--id-prefix PREFIX] [--] INPUT OUTPUT.iisc\n"
+    "Usage: iisc-import [--id-prefix PREFIX] [--smart-object-caches] [--] INPUT OUTPUT.iisc\n"
     "       iisc-import --help\n"
     "Import supported PSD or OpenRaster layers into a new .iisc working file.\n"
+    "--smart-object-caches converts placed Smart Objects to raster layers with a warning.\n"
     "Existing output files are never overwritten. Use -- before dashed paths.\n";
 
 int argumentError(std::string_view message)
@@ -26,11 +27,14 @@ int run(const std::vector<std::string> &arguments)
     }
     LayeredDocumentImportOptions options;
     std::vector<std::string> paths;
-    bool parseOptions = true, prefixSeen = false;
+    bool parseOptions = true, prefixSeen = false, smartObjectCaches = false;
     for (std::size_t index = 0; index < arguments.size(); ++index) {
         const auto &argument = arguments[index];
         if (parseOptions && argument == "--") parseOptions = false;
-        else if (parseOptions && (argument == "--id-prefix" || argument.starts_with("--id-prefix="))) {
+        else if (parseOptions && argument == "--smart-object-caches") {
+            if (smartObjectCaches) return argumentError("--smart-object-caches may only be specified once");
+            smartObjectCaches = true;
+        } else if (parseOptions && (argument == "--id-prefix" || argument.starts_with("--id-prefix="))) {
             if (prefixSeen) return argumentError("--id-prefix may only be specified once");
             prefixSeen = true;
             if (argument == "--id-prefix") {
@@ -61,7 +65,8 @@ int run(const std::vector<std::string> &arguments)
     if (!std::filesystem::is_directory(output.parent_path(), ec) || ec) {
         std::cerr << "iisc-import: IoError: destination parent directory does not exist\n"; return 1;
     }
-    const auto imported = importLayeredDocument(paths[0], options);
+    const auto imported = smartObjectCaches ? importPsdSmartObjectCaches(paths[0], options)
+                                            : importLayeredDocument(paths[0], options);
     for (const auto &warning : imported.result.warnings) std::cerr << "iisc-import: warning: " << warning << '\n';
     if (!imported.ok()) {
         std::cerr << "iisc-import: " << iisc_native_cli::codeName(imported.result.code)

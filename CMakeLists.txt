@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.31)
-project(iiSharedCanvas VERSION 0.53.0 LANGUAGES CXX)
+project(iiSharedCanvas VERSION 0.53.1 LANGUAGES CXX)
 include(./cmake/ModuleImports.cmake)
 # File creation is owned by iiFileProvider.
 
@@ -316,6 +316,7 @@ add_library(iiSharedCanvasCore ${IISHAREDCANVAS_LIBRARY_TYPE}
         src/Layered/PsdParser_p.hpp
         src/Layered/PsdPixelAspect_p.cpp
         src/Layered/PsdPixelAspect_p.hpp
+        src/Layered/PsdMask_p.hpp
         src/Layered/PsdWriter.cpp
         src/Layered/PsdWriter_p.hpp
         src/Media/MediaIo.cpp

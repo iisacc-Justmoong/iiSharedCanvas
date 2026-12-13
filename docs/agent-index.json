@@ -14,14 +14,14 @@
       "document_id": "urn:iisacc:document:ab915574f426f04811739bb6486cfec4e2beb22e52474a99c323544f49389a4c",
       "source": "AGENT.md",
       "agent_json": "docs/Entrypoints/AGENT.agent.json",
-      "source_sha256": "f6b2649a589ad1ddd765bb44763dbd8b4b8185640fd36a551f709a2299965e64",
+      "source_sha256": "460bac6f6f2cb5770f6a1bf2a94b262b75c862ff0cc10226e52e52f9f93a06dc",
       "role": "instructions"
     },
     {
       "document_id": "urn:iisacc:document:fd62d949dea91e2137a13bd98c7c21bdba2e010b9248dcf7b51b3453f4b3a2f9",
       "source": "AGENTS.md",
       "agent_json": "docs/Entrypoints/AGENTS.agent.json",
-      "source_sha256": "826aa4109dd5d4515b8ef7be1f56e318ea80fe241e66ddaed44d320befbefe2a",
+      "source_sha256": "f6b2649a589ad1ddd765bb44763dbd8b4b8185640fd36a551f709a2299965e64",
       "role": "compatibility"
     },
     {
@@ -273,14 +273,14 @@
       "document_id": "urn:iisacc:document:dc109d3aa9c95e390c04585b6e70d9444f53965da4dfb53105983a33a15fb0bf",
       "source": "docs/LAYERED_IMPORT_CLI.md",
       "agent_json": "docs/LAYERED_IMPORT_CLI.agent.json",
-      "source_sha256": "6d8a86fed9ea8a2f531659945262d9dd7d67ac0504f6097711df79d711ef4cf8",
+      "source_sha256": "0c51bd05b0d78e9d05bc38706d253eec374ba2ef33c41f84a9a6ba3bcd91e742",
       "role": "guide"
     },
     {
       "document_id": "urn:iisacc:document:097d0387ec6a7afb7c0b3235c231244efcd56342a4a5dc2ef7c10e29311ba3ee",
       "source": "docs/LAYER_COMPOSITING.md",
       "agent_json": "docs/LAYER_COMPOSITING.agent.json",
-      "source_sha256": "c32761a67e2f61a950570f04f09e3edfdf467a342188f4305a7edb413bf0d916",
+      "source_sha256": "3048c097c0311897d8b3259dbdcea5ad0e7ff3153748d821e1b046276efc693b",
       "role": "guide"
     },
     {
@@ -322,7 +322,7 @@
       "document_id": "urn:iisacc:document:090e079e0b2097505f700e044c41af511762c4b9dc702adc0bf62e1882b85e03",
       "source": "docs/MEDIA_IO.md",
       "agent_json": "docs/MEDIA_IO.agent.json",
-      "source_sha256": "fdace348b0bd3aef061b7646411c86d46f242076523309208e44e90f3cbaf84f",
+      "source_sha256": "f60561667907c4410071d765d7a29574e5c9cfef0ded92daa0ea130621d12277",
       "role": "guide"
     },
     {
@@ -406,7 +406,7 @@
       "document_id": "urn:iisacc:document:dabe487301e03a6b6d5a63be959a4c4ff7650423b022f77cc93329c4d8426ffb",
       "source": "docs/PSD_EXPORT.md",
       "agent_json": "docs/PSD_EXPORT.agent.json",
-      "source_sha256": "cce7e50dbc1d6b4b39430061aa918725dfd52f62d71e87f0a1985acde2a35f8d",
+      "source_sha256": "0a8a5783e9f1aecc245b3317f79002234238a122030a79a4bbfd915ec2de9f92",
       "role": "guide"
     },
     {
@@ -420,7 +420,7 @@
       "document_id": "urn:iisacc:document:ad1b3f1b7eb8266a44115c47d6fb25da1421891b168fa4386c26c925113a5527",
       "source": "docs/PSD_IMPORT.md",
       "agent_json": "docs/PSD_IMPORT.agent.json",
-      "source_sha256": "3439444c3827f752f527ee91c6210a25c1818656f39d4b7c305c3df16f07b6c8",
+      "source_sha256": "ffb85e465af45671e0c4157cc2b6e7bd2fb5f6968cdd2b3d3ba0b8afe3f97b03",
       "role": "guide"
     },
     {

@@ -50,6 +50,7 @@ struct IiscCanvasControl {
     std::unique_ptr<LastEditToggle> toggle;
     std::unique_ptr<ReeditableRasterChange> reedit;
     std::array<char, 256> error{};
+    std::string psdWarnings = "[]";
     explicit IiscCanvasControl(Document value) : document(std::move(value)), history(document) {}
 };
 // Opaque borrowed-by-call plan; Python or another C consumer owns its lifetime.
@@ -132,6 +133,18 @@ void jsonString(std::string &out,std::string_view value)
         else out+=char(c);
     }
     out+='"';
+}
+// Build a detached warning array; neither the input strings nor the output
+// borrow the caller's document. JSON escaping uses the same bridge contract.
+std::string warningJson(const std::vector<std::string> &warnings)
+{
+    std::string result = "[";
+    for (std::size_t i = 0; i < warnings.size(); ++i) {
+        if (i) result += ',';
+        jsonString(result, warnings[i]);
+    }
+    result += ']';
+    return result;
 }
 void jsonOutput(const std::string &value,uint8_t *out,size_t capacity,size_t *required)
 {
@@ -1705,6 +1718,18 @@ IiscCanvasControl *iisc_canvas_decode(const uint8_t *data,size_t size)
     try { auto decoded=decodeIisc(std::span{data,size}); return decoded.ok()?new IiscCanvasControl(std::move(decoded.document)):nullptr; }
     catch (...) { return nullptr; }
 }
+IiscCanvasControl *iisc_canvas_decode_psd(const uint8_t *data, size_t size, int allowSmartCaches)
+{
+    if ((!data && size) || (allowSmartCaches != 0 && allowSmartCaches != 1)) return nullptr;
+    try {
+        auto decoded = allowSmartCaches ? decodePsdSmartObjectCaches(std::span{data, size})
+                                        : decodeLayeredDocument(std::span{data, size});
+        if (!decoded.ok() || decoded.format != "psd") return nullptr;
+        auto handle = std::make_unique<IiscCanvasControl>(std::move(decoded.document));
+        handle->psdWarnings = warningJson(decoded.result.warnings);
+        return handle.release();
+    } catch (...) { return nullptr; }
+}
 void iisc_canvas_destroy(IiscCanvasControl *canvas) { delete canvas; }
 const char *iisc_canvas_error(const IiscCanvasControl *canvas) { return canvas?canvas->error.data():"canvas is closed"; }
 int iisc_canvas_info(IiscCanvasControl *canvas,IiscCanvasInfo *out)
@@ -1726,6 +1751,23 @@ int iisc_canvas_encode(IiscCanvasControl *canvas,uint8_t *out,size_t capacity,si
         if (out) { if (capacity<*required) throw std::invalid_argument("output buffer too small");
                    std::copy(result.bytes.begin(),result.bytes.end(),out); }
     });
+}
+int iisc_canvas_encode_psd(IiscCanvasControl *canvas, uint8_t *out, size_t capacity, size_t *required)
+{
+    return invoke(canvas, [&](auto &c) {
+        if (!required) throw std::invalid_argument("missing output size");
+        auto result = encodePsd(c.document);
+        if (!result.ok()) throw std::runtime_error(result.result.message);
+        auto warnings = warningJson(result.result.warnings);
+        if (out && capacity < result.bytes.size()) throw std::invalid_argument("output buffer too small");
+        *required = result.bytes.size();
+        if (out) std::copy(result.bytes.begin(), result.bytes.end(), out);
+        c.psdWarnings.swap(warnings);
+    });
+}
+const char *iisc_canvas_psd_warnings(const IiscCanvasControl *canvas)
+{
+    return canvas ? canvas->psdWarnings.c_str() : "[]";
 }
 int iisc_canvas_pixel(IiscCanvasControl *canvas,uint32_t frame,int32_t x,int32_t y,uint32_t *out)
 {

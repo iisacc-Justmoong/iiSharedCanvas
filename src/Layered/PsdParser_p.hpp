@@ -6,6 +6,6 @@ namespace iiSharedCanvas::layered_detail {
 
 LayeredDocumentImportResult decodePsd(
     std::span<const std::uint8_t> bytes,
-    const LayeredDocumentImportOptions &options);
+    const LayeredDocumentImportOptions &options, bool smartObjectCaches = false);
 
 } // namespace iiSharedCanvas::layered_detail

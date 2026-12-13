@@ -45,8 +45,11 @@ std::vector<MediaFormatCapability> layeredDocumentFormats()
     return {{"ora", true, false}, {"psd", true, true}};
 }
 
-LayeredDocumentImportResult decodeLayeredDocument(
-    std::span<const std::uint8_t> bytes, const LayeredDocumentImportOptions &options)
+// One validation and resource boundary serves both strict layered import and
+// the caller's explicit Smart Object cache conversion. The input is borrowed
+// only during this call; failed imports expose no partially decoded document.
+static LayeredDocumentImportResult decodeLayered(
+    std::span<const std::uint8_t> bytes, const LayeredDocumentImportOptions &options, bool smartObjectCaches)
 {
     LayeredDocumentImportResult imported;
     imported.result = checkOptions(options);
@@ -62,10 +65,14 @@ LayeredDocumentImportResult decodeLayeredDocument(
     }
 
     const auto format = isPsd(bytes) ? "psd" : isZip(bytes) ? "ora" : "";
+    if (smartObjectCaches && std::string_view(format) != "psd") {
+        imported.result = media_detail::error(MediaIoCode::UnsupportedFormat, "Smart Object cache import requires PSD input");
+        return imported;
+    }
     imported.format = format;
     try {
         if (imported.format == "psd") {
-            imported = layered_detail::decodePsd(bytes, options);
+            imported = layered_detail::decodePsd(bytes, options, smartObjectCaches);
         } else if (imported.format == "ora") {
             imported = layered_detail::decodeOpenRaster(bytes, options);
         } else {
@@ -91,8 +98,20 @@ LayeredDocumentImportResult decodeLayeredDocument(
     return imported;
 }
 
-LayeredDocumentImportResult importLayeredDocument(
-    const std::string &path, const LayeredDocumentImportOptions &options)
+LayeredDocumentImportResult decodeLayeredDocument(
+    std::span<const std::uint8_t> bytes, const LayeredDocumentImportOptions &options)
+{
+    return decodeLayered(bytes, options, false);
+}
+
+LayeredDocumentImportResult decodePsdSmartObjectCaches(
+    std::span<const std::uint8_t> bytes, const LayeredDocumentImportOptions &options)
+{
+    return decodeLayered(bytes, options, true);
+}
+
+static LayeredDocumentImportResult importLayered(
+    const std::string &path, const LayeredDocumentImportOptions &options, bool smartObjectCaches)
 {
     LayeredDocumentImportResult imported;
     imported.result = checkOptions(options);
@@ -100,13 +119,25 @@ LayeredDocumentImportResult importLayeredDocument(
     try {
         auto input = media_detail::readFile(path, options.limits);
         if (!input.ok()) { imported.result = std::move(input.result); return imported; }
-        return decodeLayeredDocument(input.bytes, options);
+        return decodeLayered(input.bytes, options, smartObjectCaches);
     } catch (const std::bad_alloc &) {
         imported.result = media_detail::error(MediaIoCode::LimitExceeded, "cannot allocate bounded layered input storage");
     } catch (const std::length_error &) {
         imported.result = media_detail::error(MediaIoCode::LimitExceeded, "layered input exceeds the host container limit");
     }
     return imported;
+}
+
+LayeredDocumentImportResult importLayeredDocument(
+    const std::string &path, const LayeredDocumentImportOptions &options)
+{
+    return importLayered(path, options, false);
+}
+
+LayeredDocumentImportResult importPsdSmartObjectCaches(
+    const std::string &path, const LayeredDocumentImportOptions &options)
+{
+    return importLayered(path, options, true);
 }
 
 } // namespace iiSharedCanvas

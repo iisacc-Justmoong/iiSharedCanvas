@@ -13,9 +13,10 @@ namespace {
 using namespace iiSharedCanvas;
 
 constexpr std::string_view usage =
-    "Usage: iisc-import [--id-prefix PREFIX] [--] INPUT OUTPUT.iisc\n"
+    "Usage: iisc-import [--id-prefix PREFIX] [--smart-object-caches] [--] INPUT OUTPUT.iisc\n"
     "       iisc-import --help\n"
     "Import supported PSD or OpenRaster layers into a new .iisc working file.\n"
+    "--smart-object-caches converts placed Smart Objects to raster layers with a warning.\n"
     "Existing output files are never overwritten. Use -- before dashed paths.\n";
 
 const char *codeName(MediaIoCode code)
@@ -71,11 +72,14 @@ int convert(const QStringList &arguments, int &guiArgc, char **guiArgv)
     LayeredDocumentImportOptions options;
     QStringList paths;
     bool parseOptions = true;
-    bool prefixSeen = false;
+    bool prefixSeen = false, smartObjectCaches = false;
     for (qsizetype index = 0; index < arguments.size(); ++index) {
         const auto &argument = arguments[index];
         if (parseOptions && argument == "--") {
             parseOptions = false;
+        } else if (parseOptions && argument == "--smart-object-caches") {
+            if (smartObjectCaches) return argumentError("--smart-object-caches may only be specified once");
+            smartObjectCaches = true;
         } else if (parseOptions && (argument == "--id-prefix" || argument.startsWith("--id-prefix="))) {
             if (prefixSeen) { return argumentError("--id-prefix may only be specified once"); }
             prefixSeen = true;
@@ -113,7 +117,8 @@ int convert(const QStringList &arguments, int &guiArgc, char **guiArgv)
     // positional file names or change the utility's documented option grammar.
     if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) { qputenv("QT_QPA_PLATFORM", "offscreen"); }
     QGuiApplication application(guiArgc, guiArgv);
-    const auto imported = importLayeredDocument(paths[0].toStdString(), options);
+    const auto imported = smartObjectCaches ? importPsdSmartObjectCaches(paths[0].toStdString(), options)
+                                            : importLayeredDocument(paths[0].toStdString(), options);
     for (const auto &warning : imported.result.warnings) {
         std::cerr << "iisc-import: warning: " << warning << '\n';
     }

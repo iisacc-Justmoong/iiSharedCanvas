@@ -50,7 +50,7 @@ Clipped artwork uses a preceding base in the same artboard composition; missing 
 
 IISC 1.20 persists all fields with explicit tags and little-endian scalars. Unsupported modes, tags, references, nonfinite parameters and resource excesses reject the operation. Older 1.0-1.19 layouts retain their canonical bytes; extended state cannot be encoded under an older version. Serialization limits include per-layer and total filter counts and all filter/mask strings.
 
-PSD pixel-layer import/export maps all 27 documented keys. OpenRaster reads the 15 baseline source-over blend functions. PSD export and timeline interchange reject appearance-bearing documents until those adapters can preserve the state; they cannot silently drop masks, filters, clipping, Fill or Blend If. PSD mask/style/group import remains outside the bounded pixel-layer profile.
+PSD 픽셀 레이어는 27개 블렌드 키를 매핑하고 OpenRaster는 기본 15개 source-over 함수를 읽는다. PSD는 [일반 8비트 래스터 마스크](PSD_EXPORT.md)를 편집 가능한 사용자 마스크로 보존한다. 이 범위를 벗어나는 마스크, 필터, 클리핑, Fill 및 Blend If는 조용히 삭제하지 않고 거부하며 타임라인 교환은 기존 제한을 유지한다. PSD 스타일·그룹 가져오기는 지원하지 않는다.
 
 ## Verification
 
@@ -72,3 +72,10 @@ IISC 1.25는 문서 소유 패턴을 포함한 채우기와 그룹 배경에 작
 콘텐츠, 순서가 있는 스타일을 보존한다. 독립 래스터화는 배경이 필요한 조정,
 클리핑 및 Blend If를 거부한다. 조정의 제한과 CPU 효과 범위, 타일 처리 및
 Python API는 [레이어 콘텐츠 연산](LAYER_CONTENT_OPERATIONS.md)에 명시한다.
+
+---
+수정: Codex (GPT-6) · 2026-12-13 09:39 KST · PSD 일반 래스터 마스크 교환 범위 갱신
+
+## 작성·변경 기록
+
+- 변경: Codex | 2026-12-13T09:39:36+09:00 | PSD 일반 래스터 마스크 교환 범위 갱신.

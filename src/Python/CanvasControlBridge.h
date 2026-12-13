@@ -118,6 +118,10 @@ IISC_PYTHON_EXPORT IiscCanvasControl *iisc_canvas_raster(int32_t, int32_t, uint3
 IISC_PYTHON_EXPORT IiscCanvasControl *iisc_canvas_from_channel(int32_t,int32_t,const uint8_t *,size_t);
 /* Decode an independent document; input bytes are borrowed only during this call. */
 IISC_PYTHON_EXPORT IiscCanvasControl *iisc_canvas_decode(const uint8_t *, size_t);
+/* Decode a PSD into a new owned handle. When allow_smart_caches is 1, placed
+   objects may become raster layers; their warnings remain borrowed from the
+   returned handle until its next PSD operation or destruction. */
+IISC_PYTHON_EXPORT IiscCanvasControl *iisc_canvas_decode_psd(const uint8_t *, size_t, int allow_smart_caches);
 /* Clone the source value with fresh history; NULL reports an error on source. */
 IISC_PYTHON_EXPORT IiscCanvasControl *iisc_canvas_clone(IiscCanvasControl *);
 /* Destroy the handle and its edit sessions. The pointer must not be reused. */
@@ -128,6 +132,10 @@ IISC_PYTHON_EXPORT const char *iisc_canvas_error(const IiscCanvasControl *);
 IISC_PYTHON_EXPORT int iisc_canvas_info(IiscCanvasControl *, IiscCanvasInfo *);
 /* Call once with NULL output to obtain the size, then again with a buffer. */
 IISC_PYTHON_EXPORT int iisc_canvas_encode(IiscCanvasControl *, uint8_t *, size_t, size_t *);
+/* Encode a frame-zero PSD without changing the document. Output follows the
+   same size-query contract as IISC encoding; warning JSON belongs to handle. */
+IISC_PYTHON_EXPORT int iisc_canvas_encode_psd(IiscCanvasControl *, uint8_t *, size_t, size_t *);
+IISC_PYTHON_EXPORT const char *iisc_canvas_psd_warnings(const IiscCanvasControl *);
 /* Render the requested frame and return one document-coordinate ARGB pixel. */
 IISC_PYTHON_EXPORT int iisc_canvas_pixel(IiscCanvasControl *, uint32_t, int32_t, int32_t, uint32_t *);
 /* Copy the source into a new owned asset and layer as one history command. */

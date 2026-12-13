@@ -38,6 +38,19 @@ IISHAREDCANVAS_EXPORT LayeredDocumentImportResult importLayeredDocument(
     const std::string &path,
     const LayeredDocumentImportOptions &options = {});
 
+// Explicit compatibility conversion for PSDs containing placed Smart Objects.
+// Each supported Smart Object is imported from its stored raster layer cache;
+// the editable embedded or linked source is not retained. Successful results
+// disclose that loss in result.warnings. The original bytes/file are untouched.
+// Other unsupported PSD semantics remain errors; this never uses a merged
+// document preview as a substitute for the layer stack.
+IISHAREDCANVAS_EXPORT LayeredDocumentImportResult decodePsdSmartObjectCaches(
+    std::span<const std::uint8_t> bytes,
+    const LayeredDocumentImportOptions &options = {});
+IISHAREDCANVAS_EXPORT LayeredDocumentImportResult importPsdSmartObjectCaches(
+    const std::string &path,
+    const LayeredDocumentImportOptions &options = {});
+
 // Static PSD projection of native frame zero. Vector layers embed vector PDF
 // Smart Objects; nontrivial bitmap transforms/chunks use canvas-clipped pixels.
 // Source documents are never mutated. Animation/viewport losses are warnings.

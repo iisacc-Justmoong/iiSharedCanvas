@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/PSD_IMPORT.md",
-    "sha256": "3439444c3827f752f527ee91c6210a25c1818656f39d4b7c305c3df16f07b6c8",
-    "bytes": 9249,
-    "line_count": 51,
+    "sha256": "ffb85e465af45671e0c4157cc2b6e7bd2fb5f6968cdd2b3d3ba0b8afe3f97b03",
+    "bytes": 11381,
+    "line_count": 66,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -97,11 +97,11 @@
       "raw": "\n"
     },
     {
-      "id": "b000011",
       "kind": "paragraph",
       "start_line": 11,
       "end_line": 11,
-      "raw": "초기 리더는 PSD 버전 1, 8비트 RGB, 양의 크기 래스터 레이어, 3 RGB 채널 및 선택적 투명성 채널을 받습니다. 헤더 차원은 PSD v1 범위 내에 있어야 합니다. 채널 데이터는 원시 바이트, PackBits RLE, ZIP 또는 ZIP 와 8비트 수평 예측기를 사용할 수 있습니다. ZIP 는 기존 zlib 의존성에 의해 디코딩됩니다. 예측기 상태는 각 스캔라인마다 재시작됩니다.\n"
+      "raw": "초기 리더는 PSD 버전 1, 8비트 RGB, 양의 크기 래스터 레이어, 3 RGB 채널 및 선택적 투명성·일반 사용자 마스크 채널을 받습니다. 헤더 차원은 PSD v1 범위 내에 있어야 합니다. 채널 데이터는 원시 바이트, PackBits RLE, ZIP 또는 ZIP 와 8비트 수평 예측기를 사용할 수 있습니다. ZIP 는 기존 zlib 의존성에 의해 디코딩됩니다. 예측기 상태는 각 스캔라인마다 재시작됩니다.\n",
+      "id": "b000011"
     },
     {
       "id": "b000012",
@@ -153,11 +153,13 @@
       "raw": "\n"
     },
     {
-      "id": "b000019",
-      "kind": "html",
+      "kind": "heading",
       "start_line": 19,
       "end_line": 19,
-      "raw": "<a id=\"explicitly-unsupported\"></a>\n"
+      "raw": "## 일반 마스크와 스마트 오브젝트 캐시\n",
+      "level": 2,
+      "title": "일반 마스크와 스마트 오브젝트 캐시",
+      "id": "b000019"
     },
     {
       "id": "b000020",
@@ -167,13 +169,11 @@
       "raw": "\n"
     },
     {
-      "id": "b000021",
-      "kind": "heading",
+      "kind": "paragraph",
       "start_line": 21,
       "end_line": 21,
-      "raw": "## 명시적으로 지원되지 않음\n",
-      "level": 2,
-      "title": "명시적으로 지원되지 않음"
+      "raw": "일반 사용자 마스크 채널 `-2`와 20바이트 마스크 레코드는 별도의 불투명 8비트 회색 자산과 편집 가능한 `rasterMask`로 가져온다. 마스크의 문서 좌표 경계, 바깥 기본값, 활성·반전·레이어 연결 상태를 보존한다. PSD 마스크 경계는 링크 상태와 무관하게 절대 좌표이며, 연결된 네이티브 마스크로 바꿀 때 레이어 위치를 뺀다. 이 해석은 [GIMP의 마스크 좌표 호환성 수정](https://mail.gnome.org/archives/commits-list/2017-September/msg02005.html)과 교차 확인했다. 실제 사용자 마스크 `-3`, 벡터에서 렌더된 마스크 및 밀도·페더 파라미터가 포함된 레코드는 거부한다.\n",
+      "id": "b000021"
     },
     {
       "id": "b000022",
@@ -183,11 +183,11 @@
       "raw": "\n"
     },
     {
-      "id": "b000023",
       "kind": "paragraph",
       "start_line": 23,
       "end_line": 23,
-      "raw": "PSB , 16/32비트 채널, 회색/ CMYK /Lab/색상 인덱싱/문서 보조 채널, 빈/픽셀이 아닌 레이어, 그룹, 클리핑 레이어, 마스크, 기본이 아닌 블렌드 범위, 255보다 낮은 채우기 불투명도, 조정/텍스트/벡터/스마트 오브젝트 레이어, 효과, 레이어 컴포지션, 애니메이션 메타데이터, 전역 마스크, 그리고 전역 추가 레이어 정보 블록은 이 리더를 통과하지 않습니다. 레이어의 알 수 없는 추가 정보 키는 오류 메시지에서 안전하게 거부한다 4자 키와 함께 안전하게 거부합니다. 캐시된 래스터 를 사용하여 지원되지 않는 편집 가능한 객체가 충실히 변환되었다고 속인 것은 사용되지 않습니다.\n"
+      "raw": "기본 `decodeLayeredDocument`와 `importLayeredDocument`는 스마트 오브젝트를 계속 거부한다. 호출자가 `decodePsdSmartObjectCaches` 또는 `importPsdSmartObjectCaches`를 명시하면 지원되는 `PlLd`·`SoLd`와 전역 `lnk2` 구성을 레이어별 래스터 캐시로 가져오고, 편집 가능한 임베디드 소스가 유지되지 않는다는 경고를 반환한다. 병합 미리보기를 레이어 스택 대신 사용하지 않으며 원본 PSD를 변경하거나 외부 링크를 열지 않는다. 알 수 없는 레이어 기능과 지원되지 않는 전역 기능은 계속 거부한다.\n",
+      "id": "b000023"
     },
     {
       "id": "b000024",
@@ -197,11 +197,11 @@
       "raw": "\n"
     },
     {
-      "id": "b000025",
       "kind": "paragraph",
       "start_line": 25,
       "end_line": 25,
-      "raw": "`luni` 외에도, 작은 레이어 태그 허용 목록은 편집기 전용 `lyid`, `lspf`, `lyvr`, `lclr` 및 `fxrp`와 기본 `iOpa`로 구성됩니다. 그 결과, 특정 PSD 프로듀서의 다소 단순한 파일들은 해당 추가 기록이 명시적으로 검토되고 테스트될 때까지 거부될 수 있습니다. 이는 한계가 설정된 호환성 하위 집합이며, 전체 Photoshop 충실도에 대한 주장이 아닙니다.\n"
+      "raw": "`NativePsdCompatibility`는 연결·비연결 마스크의 절대 경계와 회색 픽셀, 합성, 원본 불변성, 지원하지 않는 마스크와 잘린 데이터의 거부, 엄격 스마트 오브젝트 거부 및 경고가 있는 캐시 변환을 검사한다. Python 브리지도 같은 명시적 선택과 경고를 제공한다.\n",
+      "id": "b000025"
     },
     {
       "id": "b000026",
@@ -215,7 +215,7 @@
       "kind": "html",
       "start_line": 27,
       "end_line": 27,
-      "raw": "<a id=\"validation-and-resource-boundaries\"></a>\n"
+      "raw": "<a id=\"explicitly-unsupported\"></a>\n"
     },
     {
       "id": "b000028",
@@ -229,9 +229,9 @@
       "kind": "heading",
       "start_line": 29,
       "end_line": 29,
-      "raw": "## 검증 및 자원 경계\n",
+      "raw": "## 명시적으로 지원되지 않음\n",
       "level": 2,
-      "title": "검증 및 자원 경계"
+      "title": "명시적으로 지원되지 않음"
     },
     {
       "id": "b000030",
@@ -241,11 +241,11 @@
       "raw": "\n"
     },
     {
-      "id": "b000031",
       "kind": "paragraph",
       "start_line": 31,
       "end_line": 31,
-      "raw": "각 파서는 길이 한계가 설정된 범위를 읽습니다. 픽셀 할당 전에 채널 ID, 서명, 개수, 차원, 기록 길이 및 이름 인코딩이 검증됩니다. 선언된 모든 채널 범위는 어떤 자산도 생성하기 전에 확인됩니다. 음수 부호 레이어 개수는 4 문서 채널을 필요로 합니다: RGB 플러스 병합된 투명도입니다. 아무런 알림 없이 삭제되지 않은 `maxInputBytes` 를 사용하고, 캔버스 및 레이어 크기는 `maxPixelsPerFrame` 를 사용하며, 개수는 `maxLayers` 를 사용합니다. 총 유지된 ARGB 저장 공간, 가장 큰 단일 채널 임시 평면 및 UTF-8 이름은 `maxDecodedBytes` 에 맞아야 합니다. 이름은 두 번째 디코딩된 사본을 유지하지 않고 네이티브 레이어로 전달됩니다. 한도는 프로세스 RSS 한도가 아닌 디코딩된 콘텐츠 예산입니다: 할당기 오버헤드, 작은 기록 객체 및 zlib 상태는 별개입니다.\n"
+      "raw": "PSB , 16/32비트 채널, 회색/ CMYK /Lab/색상 인덱싱/문서 보조 채널, 빈/픽셀이 아닌 레이어, 그룹, 클리핑 레이어, 아래의 일반 사용자 마스크 범위 밖의 마스크, 기본이 아닌 블렌드 범위, 255보다 낮은 채우기 불투명도, 조정/텍스트/벡터 도형 레이어 및 엄격 모드의 스마트 오브젝트, 효과, 레이어 컴포지션, 애니메이션 메타데이터, 전역 마스크와 명시적 캐시 변환의 `lnk2`를 제외한 전역 추가 레이어 정보 블록은 이 리더를 통과하지 않습니다. 알 수 없는 레이어 추가 정보 키는 해당 4자 키와 함께 거부한다. 명시적 스마트 오브젝트 캐시 변환은 편집 가능한 원본 객체가 보존되었다고 표시하지 않는다.\n",
+      "id": "b000031"
     },
     {
       "id": "b000032",
@@ -255,11 +255,11 @@
       "raw": "\n"
     },
     {
-      "id": "b000033",
       "kind": "paragraph",
       "start_line": 33,
       "end_line": 33,
-      "raw": "RLE는 행 경계를 넘을 수 없으며, 각 행은 정확히 너비를 생성해야 합니다. ZIP는 정상적으로 종료되어야 하며, 선언된 채널 스팬 전체를 소비하고, 선언된 평면 크기를 정확히 생성해야 합니다. 선택적 병합된 미리보기는 자산으로 디코딩되지 않으며, 존재하는 경우 raw/ RLE / ZIP 프레이밍 및 디코딩 길이가 일정한 스크래치 스토리지로 검증됩니다. 제작자는 호환성 최대화가 비활성화된 경우 병합된 미리보기를 완전히 생략할 수 있습니다.\n"
+      "raw": "엄격 모드에서는 `luni` 외에도, 작은 레이어 태그 허용 목록은 편집기 전용 `lyid`, `lspf`, `lyvr`, `lclr` 및 `fxrp`와 기본 `iOpa`로 구성됩니다. 그 결과, 특정 PSD 프로듀서의 다소 단순한 파일들은 해당 추가 기록이 명시적으로 검토되고 테스트될 때까지 거부될 수 있습니다. 이는 한계가 설정된 호환성 하위 집합이며, 전체 Photoshop 충실도에 대한 주장이 아닙니다.\n",
+      "id": "b000033"
     },
     {
       "id": "b000034",
@@ -270,10 +270,10 @@
     },
     {
       "id": "b000035",
-      "kind": "paragraph",
+      "kind": "html",
       "start_line": 35,
       "end_line": 35,
-      "raw": "실패하면 자산이나 레이어가 반환되지 않습니다. 성공적인 값은 네이티브 캔버스 문서와 동일한 공개 문서 검증을 통과해야 합니다. Import는 입력 파일을 쓰거나, 리소스를 추출하거나, 외부 디코더를 시작하거나, 작업 문서를 변형하지 않습니다. 가져오기 후 일반 네이티브 직렬화기 또는 검증된 `DocumentFile` 워크플로우를 지속하십시오.\n"
+      "raw": "<a id=\"validation-and-resource-boundaries\"></a>\n"
     },
     {
       "id": "b000036",
@@ -284,10 +284,12 @@
     },
     {
       "id": "b000037",
-      "kind": "paragraph",
+      "kind": "heading",
       "start_line": 37,
       "end_line": 37,
-      "raw": "`PsdLayeredImportTest` 는 리더를 호출하기 전에 독립적인 이진 픽스처 를 생성합니다. 범위는 모든 4 압축 모드, 투명 RGB , 대리자 쌍 이름, 레이어 순서 및 속성, 음수 오프셋, 지원되는 블렌드 모드, 네이티브 `.iisc` 왕복 변환 , 내장된 미리보기와 다른 렌더링된 골든 프레임, 안전하게 거부하는 지원되지 않는 의미론, 잘린 기록, 리소스 한계, 병합 대 보조 알파 의미론, 의도적으로 태그되지 않은 색상 거부 및 콘텐츠 기반 파일 경로 가져오기를 포함합니다.\n"
+      "raw": "## 검증 및 자원 경계\n",
+      "level": 2,
+      "title": "검증 및 자원 경계"
     },
     {
       "id": "b000038",
@@ -298,10 +300,10 @@
     },
     {
       "id": "b000039",
-      "kind": "html",
+      "kind": "paragraph",
       "start_line": 39,
       "end_line": 39,
-      "raw": "<a id=\"dependency-review-2026-09-03\"></a>\n"
+      "raw": "각 파서는 길이 한계가 설정된 범위를 읽습니다. 픽셀 할당 전에 채널 ID, 서명, 개수, 차원, 기록 길이 및 이름 인코딩이 검증됩니다. 선언된 모든 채널 범위는 어떤 자산도 생성하기 전에 확인됩니다. 음수 부호 레이어 개수는 4 문서 채널을 필요로 합니다: RGB 플러스 병합된 투명도입니다. 아무런 알림 없이 삭제되지 않은 `maxInputBytes` 를 사용하고, 캔버스 및 레이어 크기는 `maxPixelsPerFrame` 를 사용하며, 개수는 `maxLayers` 를 사용합니다. 총 유지된 ARGB 저장 공간, 가장 큰 단일 채널 임시 평면 및 UTF-8 이름은 `maxDecodedBytes` 에 맞아야 합니다. 이름은 두 번째 디코딩된 사본을 유지하지 않고 네이티브 레이어로 전달됩니다. 한도는 프로세스 RSS 한도가 아닌 디코딩된 콘텐츠 예산입니다: 할당기 오버헤드, 작은 기록 객체 및 zlib 상태는 별개입니다.\n"
     },
     {
       "id": "b000040",
@@ -312,12 +314,10 @@
     },
     {
       "id": "b000041",
-      "kind": "heading",
+      "kind": "paragraph",
       "start_line": 41,
       "end_line": 41,
-      "raw": "## 의존성 검토 ( 2026-09-03 )\n",
-      "level": 2,
-      "title": "의존성 검토 ( 2026-09-03 )"
+      "raw": "RLE는 행 경계를 넘을 수 없으며, 각 행은 정확히 너비를 생성해야 합니다. ZIP는 정상적으로 종료되어야 하며, 선언된 채널 스팬 전체를 소비하고, 선언된 평면 크기를 정확히 생성해야 합니다. 선택적 병합된 미리보기는 자산으로 디코딩되지 않으며, 존재하는 경우 raw/ RLE / ZIP 프레이밍 및 디코딩 길이가 일정한 스크래치 스토리지로 검증됩니다. 제작자는 호환성 최대화가 비활성화된 경우 병합된 미리보기를 완전히 생략할 수 있습니다.\n"
     },
     {
       "id": "b000042",
@@ -330,50 +330,166 @@
       "id": "b000043",
       "kind": "paragraph",
       "start_line": 43,
-      "end_line": 44,
-      "raw": "[Molecular Matters PSD SDK](https://github.com/MolecularMatters/psd_sdk)가 먼저 고려되었습니다. 해당 [BSD-2 -Clause 라이선스](https://github.com/MolecularMatters/psd_sdk/blob/master/LICENSE)는 재배포에 적합하며, 집중된 C++ 구현은 전체 이미지 편집 스택보다 훨씬 작습니다. 하지만 현재 상위 공급 측\n[`MemoryFile::DoRead`](https://github.com/MolecularMatters/psd_sdk/blob/master/src/Psd/PsdMemoryFile.cpp)는 어설션 뒤에 `memcpy` 를 따르며, 복구 가능한 bounds-error 반환 경로가 없고 경계 표현식에 체크되지 않은 덧셈이 없습니다. 이러한 관찰된 검사는 필요한 신뢰할 수 없는 입력 및 제한 인식 계약을 성립하지 않습니다. 채택에는 유지된 하드닝 포크와 보다 광범위한 파서 감사가 필요합니다.\n"
+      "end_line": 43,
+      "raw": "실패하면 자산이나 레이어가 반환되지 않습니다. 성공적인 값은 네이티브 캔버스 문서와 동일한 공개 문서 검증을 통과해야 합니다. Import는 입력 파일을 쓰거나, 리소스를 추출하거나, 외부 디코더를 시작하거나, 작업 문서를 변형하지 않습니다. 가져오기 후 일반 네이티브 직렬화기 또는 검증된 `DocumentFile` 워크플로우를 지속하십시오.\n"
     },
     {
       "id": "b000044",
       "kind": "blank",
-      "start_line": 45,
-      "end_line": 45,
+      "start_line": 44,
+      "end_line": 44,
       "raw": "\n"
     },
     {
       "id": "b000045",
       "kind": "paragraph",
-      "start_line": 46,
-      "end_line": 46,
-      "raw": "SDK 소스가 복사되거나 벤더되지 않았습니다. 여기서 구현된 소규모 엄격 매핑은 [Adobe PSD 형식 사양](https://www.adobe.com/devnet-apps/photoshop/fileformatashtml/)를 따르며, 이미 검토된 zlib를 ZIP에 적용하고 Qt를 사용하여 ICC 인식을 위해 사용합니다. 새로운 PSD 런타임 의존성이 없으며, 실행 파일 다운로드도 없고, 공개 문서나 래스터 모델 소유권에 대한 변경도 없습니다.\n"
+      "start_line": 45,
+      "end_line": 45,
+      "raw": "`PsdLayeredImportTest` 는 리더를 호출하기 전에 독립적인 이진 픽스처 를 생성합니다. 범위는 모든 4 압축 모드, 투명 RGB , 대리자 쌍 이름, 레이어 순서 및 속성, 음수 오프셋, 지원되는 블렌드 모드, 네이티브 `.iisc` 왕복 변환 , 내장된 미리보기와 다른 렌더링된 골든 프레임, 안전하게 거부하는 지원되지 않는 의미론, 잘린 기록, 리소스 한계, 병합 대 보조 알파 의미론, 의도적으로 태그되지 않은 색상 거부 및 콘텐츠 기반 파일 경로 가져오기를 포함합니다.\n"
     },
     {
       "id": "b000046",
       "kind": "blank",
-      "start_line": 47,
-      "end_line": 47,
+      "start_line": 46,
+      "end_line": 46,
       "raw": "\n"
     },
     {
       "id": "b000047",
-      "kind": "paragraph",
-      "start_line": 48,
-      "end_line": 49,
-      "raw": "이진 계층 순서도 기본 레이어와 교차 검증되었습니다.\n[psd-tools 레코드 리더](https://github.com/psd-tools/psd-tools/blob/main/src/psd_tools/psd/layer_and_mask.py) 및 [트리 재구성](https://github.com/psd-tools/psd-tools/blob/main/src/psd_tools/api/psd_image.py): 순차 파일 레코드가 API의 바운트‐위 순서가 되돌림 없이 변환됩니다. 주문이 OpenRaster의 XML 스택 주문과 다릅니다.\n"
+      "kind": "html",
+      "start_line": 47,
+      "end_line": 47,
+      "raw": "<a id=\"dependency-review-2026-09-03\"></a>\n"
     },
     {
       "id": "b000048",
+      "kind": "blank",
+      "start_line": 48,
+      "end_line": 48,
+      "raw": "\n"
+    },
+    {
+      "id": "b000049",
+      "kind": "heading",
+      "start_line": 49,
+      "end_line": 49,
+      "raw": "## 의존성 검토 ( 2026-09-03 )\n",
+      "level": 2,
+      "title": "의존성 검토 ( 2026-09-03 )"
+    },
+    {
+      "id": "b000050",
       "kind": "blank",
       "start_line": 50,
       "end_line": 50,
       "raw": "\n"
     },
     {
-      "id": "b000049",
+      "id": "b000051",
       "kind": "paragraph",
       "start_line": 51,
-      "end_line": 51,
+      "end_line": 52,
+      "raw": "[Molecular Matters PSD SDK](https://github.com/MolecularMatters/psd_sdk)가 먼저 고려되었습니다. 해당 [BSD-2 -Clause 라이선스](https://github.com/MolecularMatters/psd_sdk/blob/master/LICENSE)는 재배포에 적합하며, 집중된 C++ 구현은 전체 이미지 편집 스택보다 훨씬 작습니다. 하지만 현재 상위 공급 측\n[`MemoryFile::DoRead`](https://github.com/MolecularMatters/psd_sdk/blob/master/src/Psd/PsdMemoryFile.cpp)는 어설션 뒤에 `memcpy` 를 따르며, 복구 가능한 bounds-error 반환 경로가 없고 경계 표현식에 체크되지 않은 덧셈이 없습니다. 이러한 관찰된 검사는 필요한 신뢰할 수 없는 입력 및 제한 인식 계약을 성립하지 않습니다. 채택에는 유지된 하드닝 포크와 보다 광범위한 파서 감사가 필요합니다.\n"
+    },
+    {
+      "id": "b000052",
+      "kind": "blank",
+      "start_line": 53,
+      "end_line": 53,
+      "raw": "\n"
+    },
+    {
+      "id": "b000053",
+      "kind": "paragraph",
+      "start_line": 54,
+      "end_line": 54,
+      "raw": "SDK 소스가 복사되거나 벤더되지 않았습니다. 여기서 구현된 소규모 엄격 매핑은 [Adobe PSD 형식 사양](https://www.adobe.com/devnet-apps/photoshop/fileformatashtml/)를 따르며, 이미 검토된 zlib를 ZIP에 적용하고 Qt를 사용하여 ICC 인식을 위해 사용합니다. 새로운 PSD 런타임 의존성이 없으며, 실행 파일 다운로드도 없고, 공개 문서나 래스터 모델 소유권에 대한 변경도 없습니다.\n"
+    },
+    {
+      "id": "b000054",
+      "kind": "blank",
+      "start_line": 55,
+      "end_line": 55,
+      "raw": "\n"
+    },
+    {
+      "id": "b000055",
+      "kind": "paragraph",
+      "start_line": 56,
+      "end_line": 57,
+      "raw": "이진 계층 순서도 기본 레이어와 교차 검증되었습니다.\n[psd-tools 레코드 리더](https://github.com/psd-tools/psd-tools/blob/main/src/psd_tools/psd/layer_and_mask.py) 및 [트리 재구성](https://github.com/psd-tools/psd-tools/blob/main/src/psd_tools/api/psd_image.py): 순차 파일 레코드가 API의 바운트‐위 순서가 되돌림 없이 변환됩니다. 주문이 OpenRaster의 XML 스택 주문과 다릅니다.\n"
+    },
+    {
+      "id": "b000056",
+      "kind": "blank",
+      "start_line": 58,
+      "end_line": 58,
+      "raw": "\n"
+    },
+    {
+      "id": "b000057",
+      "kind": "paragraph",
+      "start_line": 59,
+      "end_line": 59,
       "raw": "See [Native layer compositing](LAYER_COMPOSITING.md) for IISC 1.20 appearance and the updated interchange boundary. PSD supports 27 pixel-layer blend keys, ORA supports 15 baseline blend functions, and PSD/timeline appearance projection rejects unsupported native state instead of discarding it.\n"
+    },
+    {
+      "id": "b000058",
+      "kind": "blank",
+      "start_line": 60,
+      "end_line": 60,
+      "raw": "\n"
+    },
+    {
+      "kind": "thematic_break",
+      "start_line": 61,
+      "end_line": 61,
+      "raw": "---\n",
+      "id": "b000059"
+    },
+    {
+      "kind": "paragraph",
+      "start_line": 62,
+      "end_line": 62,
+      "raw": "수정: Codex (GPT-6) · 2026-12-13 09:39 KST · 일반 PSD 마스크와 명시적 스마트 오브젝트 캐시 가져오기 계약 추가\n",
+      "id": "b000060"
+    },
+    {
+      "id": "b000061",
+      "kind": "blank",
+      "start_line": 63,
+      "end_line": 63,
+      "raw": "\n"
+    },
+    {
+      "kind": "heading",
+      "start_line": 64,
+      "end_line": 64,
+      "raw": "## 작성·변경 기록\n",
+      "level": 2,
+      "title": "작성·변경 기록",
+      "id": "b000062"
+    },
+    {
+      "id": "b000063",
+      "kind": "blank",
+      "start_line": 65,
+      "end_line": 65,
+      "raw": "\n"
+    },
+    {
+      "kind": "list",
+      "start_line": 66,
+      "end_line": 66,
+      "raw": "- 변경: Codex | 2026-12-13T09:39:36+09:00 | 일반 PSD 마스크와 명시적 스마트 오브젝트 캐시 가져오기 계약 추가.\n",
+      "items": [
+        {
+          "marker": "-",
+          "text": "변경: Codex | 2026-12-13T09:39:36+09:00 | 일반 PSD 마스크와 명시적 스마트 오브젝트 캐시 가져오기 계약 추가.",
+          "checked": null
+        }
+      ],
+      "id": "b000064"
     }
   ],
   "outline": [
@@ -394,88 +510,147 @@
       "start_line": 9
     },
     {
-      "block_id": "b000021",
+      "block_id": "b000019",
       "parent_id": "b000003",
       "level": 2,
-      "title": "명시적으로 지원되지 않음",
-      "anchor": "명시적으로-지원되지-않음",
-      "start_line": 21
+      "title": "일반 마스크와 스마트 오브젝트 캐시",
+      "anchor": "일반-마스크와-스마트-오브젝트-캐시",
+      "start_line": 19
     },
     {
       "block_id": "b000029",
       "parent_id": "b000003",
       "level": 2,
-      "title": "검증 및 자원 경계",
-      "anchor": "검증-및-자원-경계",
+      "title": "명시적으로 지원되지 않음",
+      "anchor": "명시적으로-지원되지-않음",
       "start_line": 29
     },
     {
-      "block_id": "b000041",
+      "block_id": "b000037",
+      "parent_id": "b000003",
+      "level": 2,
+      "title": "검증 및 자원 경계",
+      "anchor": "검증-및-자원-경계",
+      "start_line": 37
+    },
+    {
+      "block_id": "b000049",
       "parent_id": "b000003",
       "level": 2,
       "title": "의존성 검토 ( 2026-09-03 )",
       "anchor": "의존성-검토--2026-09-03-",
-      "start_line": 41
+      "start_line": 49
+    },
+    {
+      "block_id": "b000062",
+      "parent_id": "b000003",
+      "level": 2,
+      "title": "작성·변경 기록",
+      "anchor": "작성변경-기록",
+      "start_line": 64
     }
   ],
   "indexes": {
-    "directive_candidates": [],
+    "directive_candidates": [
+      {
+        "block_id": "b000017",
+        "line": 17,
+        "text": "기본 색상 해석은 sRGB 입니다. 명시적으로 내장된 유효한 sRGB 프로필은 채널 바이트를 변경하지 않고 허용됩니다. 다른 프로필, 유효하지 않은 프로필과 의도적으로 태그가 없는 색상 데이터 (이미지 리소스 1041 를 1 로 설정)는 거부됩니다. 이미지 리소스 1064의 지원 가능한 양수 픽셀 종횡비는 문서의 유리수 값으로 복원하며 잘못되거나 중복된 값은 거부합니다. 태그가 없는 프로필 플래그는 정확히 하나의 정통 부호자 바이트를 포함해야 하며, 이를 0 로 설정하면 기본 sRGB 해석이 허용되지만, 명시적인 sRGB 프로필 옆에서도 1 는 거부됩니다. 이미지 리소스인 DPI 와 썸네일은 유지되지 않으며 경고로 표시됩니다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000021",
+        "line": 21,
+        "text": "일반 사용자 마스크 채널 `-2`와 20바이트 마스크 레코드는 별도의 불투명 8비트 회색 자산과 편집 가능한 `rasterMask`로 가져온다. 마스크의 문서 좌표 경계, 바깥 기본값, 활성·반전·레이어 연결 상태를 보존한다. PSD 마스크 경계는 링크 상태와 무관하게 절대 좌표이며, 연결된 네이티브 마스크로 바꿀 때 레이어 위치를 뺀다. 이 해석은 [GIMP의 마스크 좌표 호환성 수정](https://mail.gnome.org/archives/commits-list/2017-September/msg02005.html)과 교차 확인했다. 실제 사용자 마스크 `-3`, 벡터에서 렌더된 마스크 및 밀도·페더 파라미터가 포함된 레코드는 거부한다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000031",
+        "line": 31,
+        "text": "PSB , 16/32비트 채널, 회색/ CMYK /Lab/색상 인덱싱/문서 보조 채널, 빈/픽셀이 아닌 레이어, 그룹, 클리핑 레이어, 아래의 일반 사용자 마스크 범위 밖의 마스크, 기본이 아닌 블렌드 범위, 255보다 낮은 채우기 불투명도, 조정/텍스트/벡터 도형 레이어 및 엄격 모드의 스마트 오브젝트, 효과, 레이어 컴포지션, 애니메이션 메타데이터, 전역 마스크와 명시적 캐시 변환의 `lnk2`를 제외한 전역 추가 레이어 정보 블록은 이 리더를 통과하지 않습니다. 알 수 없는 레이어 추가 정보 키는 해당 4자 키와 함께 거부한다. 명시적 스마트 오브젝트 캐시 변환은 편집 가능한 원본 객체가 보존되었다고 표시하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000041",
+        "line": 41,
+        "text": "RLE는 행 경계를 넘을 수 없으며, 각 행은 정확히 너비를 생성해야 합니다. ZIP는 정상적으로 종료되어야 하며, 선언된 채널 스팬 전체를 소비하고, 선언된 평면 크기를 정확히 생성해야 합니다. 선택적 병합된 미리보기는 자산으로 디코딩되지 않으며, 존재하는 경우 raw/ RLE / ZIP 프레이밍 및 디코딩 길이가 일정한 스크래치 스토리지로 검증됩니다. 제작자는 호환성 최대화가 비활성화된 경우 병합된 미리보기를 완전히 생략할 수 있습니다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000043",
+        "line": 43,
+        "text": "실패하면 자산이나 레이어가 반환되지 않습니다. 성공적인 값은 네이티브 캔버스 문서와 동일한 공개 문서 검증을 통과해야 합니다. Import는 입력 파일을 쓰거나, 리소스를 추출하거나, 외부 디코더를 시작하거나, 작업 문서를 변형하지 않습니다. 가져오기 후 일반 네이티브 직렬화기 또는 검증된 `DocumentFile` 워크플로우를 지속하십시오.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      }
+    ],
     "commands": [],
     "links": [
       {
-        "block_id": "b000043",
+        "block_id": "b000021",
+        "label": "GIMP의 마스크 좌표 호환성 수정",
+        "target": "https://mail.gnome.org/archives/commits-list/2017-September/msg02005.html",
+        "kind": "external",
+        "line": 21
+      },
+      {
+        "block_id": "b000051",
         "label": "Molecular Matters PSD SDK",
         "target": "https://github.com/MolecularMatters/psd_sdk",
         "kind": "external",
-        "line": 43
+        "line": 51
       },
       {
-        "block_id": "b000043",
+        "block_id": "b000051",
         "label": "BSD-2 -Clause 라이선스",
         "target": "https://github.com/MolecularMatters/psd_sdk/blob/master/LICENSE",
         "kind": "external",
-        "line": 43
+        "line": 51
       },
       {
-        "block_id": "b000043",
+        "block_id": "b000051",
         "label": "`MemoryFile::DoRead`",
         "target": "https://github.com/MolecularMatters/psd_sdk/blob/master/src/Psd/PsdMemoryFile.cpp",
         "kind": "external",
-        "line": 44
+        "line": 52
       },
       {
-        "block_id": "b000045",
+        "block_id": "b000053",
         "label": "Adobe PSD 형식 사양",
         "target": "https://www.adobe.com/devnet-apps/photoshop/fileformatashtml/",
         "kind": "external",
-        "line": 46
+        "line": 54
       },
       {
-        "block_id": "b000047",
+        "block_id": "b000055",
         "label": "psd-tools 레코드 리더",
         "target": "https://github.com/psd-tools/psd-tools/blob/main/src/psd_tools/psd/layer_and_mask.py",
         "kind": "external",
-        "line": 49
+        "line": 57
       },
       {
-        "block_id": "b000047",
+        "block_id": "b000055",
         "label": "트리 재구성",
         "target": "https://github.com/psd-tools/psd-tools/blob/main/src/psd_tools/api/psd_image.py",
         "kind": "external",
-        "line": 49
+        "line": 57
       },
       {
-        "block_id": "b000049",
+        "block_id": "b000057",
         "label": "Native layer compositing",
         "target": "LAYER_COMPOSITING.md",
         "kind": "relative",
-        "line": 51
+        "line": 59
       }
     ],
     "tables": []
   },
   "provenance": {
-    "generator": "workspace-docs",
+    "generator": "codex-document-projection",
     "version": "1.0.0",
     "profile": "lossless-blocks-v1",
     "derived": true

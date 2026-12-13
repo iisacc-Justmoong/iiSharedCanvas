@@ -11,6 +11,7 @@
 
 ```sh
 iisc-import input.psd output.iisc
+iisc-import --smart-object-caches vector.psd raster-cache.iisc
 iisc-import --id-prefix artwork "layered source.ora" "editable result.iisc"
 iisc-import --id-prefix=-artwork -- -source.psd -result.iisc
 iisc-import --help
@@ -22,6 +23,7 @@ iisc-import --help
 
 - 정확히 2 비어 있지 않은 위치 경로가 필요합니다. 소스는 그 내용으로부터 확장자와 무관하게 감지됩니다. 출력은 `.iisc` 확장자를 대소문자 구분하지 않도록 해야 합니다.
 - `--id-prefix PREFIX` 또는 `--id-prefix=PREFIX`는 결정적 레이어와 자산 ID 접두사를 설정합니다. 기본값은 `import`이며, 공개 API의 UTF-8는 비어 있지 않고 길이 제한도 적용됩니다. 중복된 접두사 옵션은 거부됩니다. `-`로 시작하는 접두사에는 equals 형태를 사용하십시오.
+- `--smart-object-caches`는 PSD 스마트 오브젝트의 레이어 캐시를 래스터로 가져오도록 명시한다. 편집 가능한 원본이 유지되지 않는다는 경고를 stderr에 출력한다. 기본값은 엄격 거부이며 이 옵션은 PSD에만 적용된다.
 - `--`는 옵션 파싱을 종료하고, `-`로 시작하는 경로를 허용합니다. 알 수 없는 옵션, 누락된 값 및 추가 경로가 실패합니다. `--help`와 `-h`는 독립 실행형 명령입니다.
 - 성공적인 변환은 종료 상태 `0`를 반환하고, stdout에서 감지된 포맷, 레이어 수 및 출력 경로를 보고합니다. Import 경고는 변환이 성공하더라도 stderr에서 `iisc-import: warning: ...`로 표시됩니다.
 - 무효한 명령줄 인수는 `2` 를 반환하며, 가져오기 또는 작업 파일 오류는 `1` 에 API 오류 이름과 메시지를 stderr 에 반환합니다. 지원되지 않는 의미론은 아무런 알림 없이 레이어를 합성 이미지로 대체하는 대신 실패합니다.
@@ -46,3 +48,10 @@ iisc-import --help
 ## 검증
 
 `LayeredImportCliTest.cpp` 는 구성된  `build/` 테스트 출력 디렉토리에 독립적인  2-계층 원시  PSD 를 빌드하고,  `QProcess` 를 통해 실행 가능한 파일을 호출한 후 결과를  `DocumentFile` 로 다시 엽니다. 그것은 정확한 이름, 아래에서 위로 순서, ID, 픽셀, 알파 및 오프셋,  SQLite 작업 파일 서명, 가시적 메타데이터 경고,  Unicode /간격/점선 경로, 도움말 및 인수 오류, 지원되지 않는 형식/의미, 충돌 및 소스 바이트 보존을 확인합니다. 픽스처 의 검은색 합성 는 평평해진 합성 대체 경로 가 통과하는 것을 막기 위해 레이어 픽셀과 다릅니다.
+
+---
+수정: Codex (GPT-6) · 2026-12-13 09:39 KST · 스마트 오브젝트 캐시 변환의 명시적 CLI 옵션 추가
+
+## 작성·변경 기록
+
+- 변경: Codex | 2026-12-13T09:39:36+09:00 | 스마트 오브젝트 캐시 변환의 명시적 CLI 옵션 추가.

@@ -1,5 +1,6 @@
 #include "Layered/PsdWriter_p.hpp"
 #include "Layered/BlendModeMapping_p.hpp"
+#include "Layered/PsdMask_p.hpp"
 
 #include "Native/Media_p.hpp"
 #include "Render/FrameRenderer.h"
@@ -121,6 +122,7 @@ struct ExportLayer {
     std::int32_t left = 0, top = 0, width = 1, height = 1;
     std::uint8_t opacity = 255;
     bool visible = true, directBitmap = false;
+    std::optional<layered_detail::PsdMaskExport> mask;
     RasterBlendMode blend = RasterBlendMode::SourceOver;
     std::vector<std::uint8_t> pdf;
     media_detail::PdfBounds pdfBounds;
@@ -298,7 +300,9 @@ std::vector<ExportLayer> preflight(const Document &document, const PsdExportOpti
     if (document.stableDiffusionMetadata) { warn(result, "PSD does not retain native Stable Diffusion metadata"); }
     for (const auto &layer : document.layers) {
         const auto &properties = layerProperties(layer);
-        if (properties.appearance != LayerAppearance{})
+        auto otherAppearance = properties.appearance;
+        otherAppearance.rasterMask.reset();
+        if (otherAppearance != LayerAppearance{})
             fail(MediaIoCode::UnsupportedFeature, "PSD export cannot preserve native masks, filters, clipping, Fill or Blend If");
         if (properties.name.size() > options.limits.maxDecodedBytes / 4) {
             fail(MediaIoCode::LimitExceeded, "PSD layer names exceed the decoded-byte budget");
@@ -333,6 +337,18 @@ std::vector<ExportLayer> preflight(const Document &document, const PsdExportOpti
         output.opacity = std::uint8_t(std::lround(properties.opacity * 255)); output.blend = properties.blendMode;
         if (double(output.opacity) / 255 != properties.opacity) { warn(result, "PSD layer opacity is quantized to 8-bit precision"); }
         output.directBitmap = nativeBitmap(asset, properties, origin);
+        if (properties.appearance.rasterMask) {
+            if (!output.directBitmap)
+                fail(MediaIoCode::UnsupportedFeature, "PSD editable raster masks require a directly representable bitmap layer");
+            auto mask = layered_detail::psdMaskExport(document, properties, origin);
+            if (!mask) fail(MediaIoCode::UnsupportedFeature, mask.error());
+            output.mask = *mask;
+            const auto count = std::uint64_t(mask->asset->pixels.width) * mask->asset->pixels.height;
+            if (count > options.limits.maxPixelsPerFrame || count + 2 > std::numeric_limits<std::uint32_t>::max())
+                fail(MediaIoCode::LimitExceeded, "PSD raster mask exceeds its pixel or channel-size limit");
+            charge(minimumOutput, count + 32, outputLimit, "PSD raster masks exceed the output-byte budget");
+            charge(metadataBytes, count * 4, options.limits.maxDecodedBytes, "PSD raster mask source exceeds the decoded-byte budget");
+        }
         output.width = document.extent.width; output.height = document.extent.height;
         std::uint64_t assetBytes = 0, vectorScratch = 0;
         if (const auto *raster = std::get_if<RasterAsset>(asset)) {
@@ -398,6 +414,9 @@ RasterLayer layerCache(const Document &document, const ExportLayer &layer)
     Document isolated; isolated.extent = document.extent; isolated.canvasMode = document.canvasMode;
     isolated.infiniteCanvas = document.infiniteCanvas;
     isolated.assets.push_back(*layer.asset);
+    // The isolated renderer needs the separately owned mask to compute the
+    // merged preview, while PSD layer channels remain unmasked and editable.
+    if (layer.mask && layer.mask->asset->id != assetId(*layer.asset)) isolated.assets.push_back(*layer.mask->asset);
     isolated.layers.emplace_back(contentKind(*layer.layer) == ContentKind::Vector ? Layer(StaticVectorLayer{}) : Layer(StaticBitmapLayer{}));
     auto &properties = layerProperties(isolated.layers[0]);
     properties = layerProperties(*layer.layer);
@@ -426,6 +445,22 @@ void rawChannels(Writer &out, const RasterLayer &raster, bool perChannelCompress
         if (perChannelCompression) { out.u16(0); }
         out.reserveMore(raster.pixels.size());
         for (const auto pixel : raster.pixels) { out.bytes.push_back(std::uint8_t(pixel >> shift)); }
+    }
+}
+
+// Photoshop's merged transparency preview stores RGB composited against
+// white, while individual layer channels remain straight and independently
+// editable. Readers remove this white matte using the merged alpha channel.
+void mergedChannels(Writer &out, const RasterLayer &raster)
+{
+    for (const int shift : {16, 8, 0, 24}) {
+        out.reserveMore(raster.pixels.size());
+        for (const auto pixel : raster.pixels) {
+            const auto alpha = (pixel >> 24) & 255U;
+            const auto channel = (pixel >> shift) & 255U;
+            const auto value = shift == 24 ? alpha : (channel * alpha + 255U * (255U - alpha) + 127U) / 255U;
+            out.bytes.push_back(std::uint8_t(value));
+        }
     }
 }
 
@@ -495,13 +530,26 @@ MediaBytesResult encode(const Document &document, const PsdExportOptions &option
     for (auto &layer : layers) {
         out.u32(std::uint32_t(layer.top)); out.u32(std::uint32_t(layer.left));
         out.u32(std::uint32_t(std::int64_t(layer.top) + layer.height));
-        out.u32(std::uint32_t(std::int64_t(layer.left) + layer.width)); out.u16(4);
+        out.u32(std::uint32_t(std::int64_t(layer.left) + layer.width)); out.u16(layer.mask ? 5 : 4);
         const auto pixels = std::uint64_t(layer.width) * layer.height;
         if (pixels + 2 > std::numeric_limits<std::uint32_t>::max()) { fail(MediaIoCode::LimitExceeded, "PSD layer channel exceeds its length field"); }
         for (const int id : {0, 1, 2, -1}) { out.u16(std::uint16_t(id)); out.u32(std::uint32_t(pixels + 2)); }
+        if (layer.mask) {
+            const auto &mask = *layer.mask;
+            const auto maskPixels = std::uint64_t(mask.asset->pixels.width) * mask.asset->pixels.height;
+            out.u16(std::uint16_t(-2)); out.u32(std::uint32_t(maskPixels + 2));
+        }
         out.text("8BIM"); out.text(psdBlend(layer.blend)); out.u8(layer.opacity); out.u8(0);
         out.u8(layer.visible ? 0 : 2); out.u8(0);
-        const auto extra = out.begin32(); out.u32(0); out.u32(0); out.zeros(4);
+        const auto extra = out.begin32();
+        if (layer.mask) {
+            const auto &mask = *layer.mask;
+            out.u32(20); out.u32(std::uint32_t(mask.top)); out.u32(std::uint32_t(mask.left));
+            out.u32(std::uint32_t(std::int64_t(mask.top) + mask.asset->pixels.height));
+            out.u32(std::uint32_t(std::int64_t(mask.left) + mask.asset->pixels.width));
+            out.u8(mask.outside); out.u8(mask.linked ? 0 : 1); out.u16(0);
+        } else out.u32(0);
+        out.u32(0); out.zeros(4);
         const auto name = out.beginTag("luni"); out.unicode(layer.name); out.endTag(name);
         if (layer.asset && std::holds_alternative<VectorAsset>(*layer.asset)) {
             smartTags(out, layer, canvasOrigin(document));
@@ -518,6 +566,10 @@ MediaBytesResult encode(const Document &document, const PsdExportOptions &option
         } else {
             cache = layerCache(document, layer); rawChannels(out, cache, true);
         }
+        if (layer.mask) {
+            out.u16(0); // Raw 8-bit user-mask channel, independently editable.
+            for (const auto pixel : layer.mask->asset->pixels.pixels) out.u8(std::uint8_t(pixel));
+        }
         if (layer.visible && layer.opacity && layer.layer) {
             if (cache.pixels.empty()) { cache = layerCache(document, layer); }
             mergeLayer(merged, std::move(cache), layer, canvasRegion(document));
@@ -525,7 +577,7 @@ MediaBytesResult encode(const Document &document, const PsdExportOptions &option
     }
     if ((out.size() - layerInfo - 4) & 1U) { out.u8(0); }
     out.end32(layerInfo); out.u32(0); linkedPdfs(out, layers); out.end32(layerSection);
-    out.u16(0); rawChannels(out, merged, false);
+    out.u16(0); mergedChannels(out, merged);
     result.bytes = std::move(out.bytes); return result;
 }
 } // namespace

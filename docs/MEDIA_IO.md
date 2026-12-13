@@ -11,7 +11,7 @@
 `layeredDocumentFormats()` 는 레이어 보존 OpenRaster ( `ora` ) 및 Photoshop ( `psd` ) 리더를 광고합니다. `decodeLayeredDocument(bytes, options)` 와 `importLayeredDocument(localPath, options)` 는 접미사가 아닌 콘텐츠로 입력을 식별합니다. 해당 함수는 분리된, 검증된 `LayeredDocumentImportResult` 를 포함하며, 선택된 형식과 `Document` 및 `MediaIoResult` 를 반환합니다. 지원되지 않는 형식, 지원되지 않는 그리기 의미론, 손상된 데이터 및 리소스 한도는 전체 가져오기를 실패시킵니다; 실패 시 반환된 문서는 비어 있습니다. 원본 레이어에 대해 합성 합성 비트맵 가 대체되지 않습니다.
 
 지원되는 픽셀 레이어는 별도의 `RasterAsset` / `StaticBitmapLayer` 쌍으로 매핑됩니다. 캔버스 크기, 아래에서 위로 순서, 이름, 가시성, 불투명도, 부호화된 오프셋 및 지원되는 블렌드 모드는 네이티브 편집 가능 필드로 유지됩니다. 소스 파일, 아카이브 엔트리 및 외부 디코더는 영구적으로 저장된 레이어 콘텐츠가 결코 되지 않습니다. OpenRaster 는 ZIP / XML 와 PNG 레이어 페이로드를 사용합니다. PSD 는 버전 1, 8비트 RGB 래스터 레이어를 지원하며, 완전한 Photoshop 장면 해석자가 아닙니다. 충실하게 표현될 수 없는 마스크, 조정 레이어, 지원되지 않는 그룹화/블렌드 및 기타 의미론은 거부되며, 숨겨진 것들도 포함됩니다. 중립 통과 ORA 그룹은 명시적인 경고와 함께 그룹 해제될 수 있습니다. 지원 가능한 PSD 픽셀 종횡비는 이미지 리소스에서 문서의 유리수 값으로 복원한다. 정확한 부분집합, 압축 모드, 메타데이터/색상 처리 및 거부 규칙은 [OPENRASTER_IMPORT .md](OPENRASTER_IMPORT.md) 에 명시되어 있으며
-[PSD_IMPORT.md](PSD_IMPORT.md).
+[PSD_IMPORT.md](PSD_IMPORT.md). 일반 8비트 사용자 마스크는 편집 가능한 별도 자산으로 보존한다. 스마트 오브젝트의 래스터 캐시는 호출자가 별도 API로 명시할 때만 가져오며 편집 가능한 원본의 손실을 경고한다.
 
 `LayeredDocumentImportOptions::idPrefix` 는 `"import"` 로 기본값입니다. 비어 있지 않은 표준 형식 UTF-8 이며, 최대 1024 바이트이고 NUL 가 없어야 합니다. 각 가져온 쌍은 `<prefix>-asset-<index>` / `<prefix>-layer-<index>` 를 받으며, 0 에서 아래에서 위로 순서대로 시작합니다. 중복된 소스 이름은 중복된 id 를 생성하지 않습니다. 여러 가져오기를 하나의 문서에 삽입할 때 고유한 접두사를 선택해야 합니다; 기존 문서의 암묵적인 변형이나 이름 변경은 없습니다. `maxLayers` 는 기본적으로 4096 로, `maxArchiveEntries` 는 16384로 기본값입니다. `limits` 도 입력 바이트, 디코딩된 데이터, 레이어 픽셀 차원 및 XML 깊이를 제한합니다; 형식별 회계를 참조하세요. 0 예산은 해당 리소스를 허용하지 않습니다. 한계는 어댑터 할당을 제한하며, 제 3 자 라이브러리의 전체 프로세스 메모량을 제한하지 않습니다. 리더는 파일을 추출하거나, 애플리케이션을 실행하거나, 리소스를 가져오거나, FFmpeg 를 사용하지 않습니다. libzip 는 ZIP 읽기를 공급하며, Qt 와 zlib 는 재사용됩니다.
 
@@ -131,3 +131,10 @@ workspace extent. Use `renderArtboard` followed by `exportBitmap` for a selected
 board image. PSD, PDF and layered timeline exporters currently reject artboard
 documents with `UnsupportedFeature`, preserving ownership rather than losing it
 silently. Native `.iisc` remains the editable multi-artboard format.
+
+---
+수정: Codex (GPT-6) · 2026-12-13 09:39 KST · PSD 사용자 마스크와 명시적 캐시 가져오기 범위 갱신
+
+## 작성·변경 기록
+
+- 변경: Codex | 2026-12-13T09:39:36+09:00 | PSD 사용자 마스크와 명시적 캐시 가져오기 범위 갱신.

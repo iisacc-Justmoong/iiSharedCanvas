@@ -1078,10 +1078,13 @@ class CanvasDocument:
             "raster": ([ctypes.c_int32, ctypes.c_int32, ctypes.c_uint32], p),
             "from_channel": ([ctypes.c_int32,ctypes.c_int32,u8p,ctypes.c_size_t],p),
             "decode": ([u8p, ctypes.c_size_t], p),
+            "decode_psd": ([u8p, ctypes.c_size_t, ctypes.c_int], p),
             "clone": ([p], p),
             "destroy": ([p], None), "error": ([p], ctypes.c_char_p),
             "info": ([p, ctypes.POINTER(_CanvasInfo)], ctypes.c_int),
             "encode": ([p, u8p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)], ctypes.c_int),
+            "encode_psd": ([p, u8p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)], ctypes.c_int),
+            "psd_warnings": ([p], ctypes.c_char_p),
             "pixel": ([p, ctypes.c_uint32, ctypes.c_int32, ctypes.c_int32, ctypes.POINTER(ctypes.c_uint32)], ctypes.c_int),
             "embed": ([p, p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint32], ctypes.c_int),
             "replace": ([p, p, ctypes.c_char_p, ctypes.c_uint32], ctypes.c_int),
@@ -1307,6 +1310,25 @@ class CanvasDocument:
             canvas.close()
             raise ValueError("Invalid or unsupported IISC document")
         return canvas
+
+    @classmethod
+    def from_psd(cls, document: bytes, *, smart_object_caches=False, library=None):
+        """Return (document, warnings) from a detached PSD byte sequence.
+
+        Strict import rejects Smart Objects. The explicit cache option imports
+        their pixels as raster layers and reports loss of editable sources.
+        """
+        if not isinstance(smart_object_caches, bool):
+            raise ValueError("smart_object_caches must be a boolean")
+        data = bytes(document)
+        canvas = cls(library)
+        buffer = (ctypes.c_uint8 * len(data)).from_buffer_copy(data)
+        canvas._handle = canvas._native.iisc_canvas_decode_psd(buffer, len(data), int(smart_object_caches))
+        if not canvas._handle:
+            canvas.close()
+            raise ValueError("Invalid or unsupported layered PSD document")
+        warnings = json.loads(canvas._native.iisc_canvas_psd_warnings(canvas._handle).decode("utf-8"))
+        return canvas, warnings
 
     def _open(self):
         if not self._handle:
@@ -2745,6 +2767,15 @@ class CanvasDocument:
         output = (ctypes.c_uint8 * size.value)()
         self._call("encode", output, size.value, ctypes.byref(size))
         return bytes(output)
+
+    def to_psd(self):
+        """Return (PSD bytes, warnings) for frame zero without editing the source."""
+        size = ctypes.c_size_t()
+        self._call("encode_psd", None, 0, ctypes.byref(size))
+        output = (ctypes.c_uint8 * size.value)()
+        self._call("encode_psd", output, size.value, ctypes.byref(size))
+        warnings = json.loads(self._native.iisc_canvas_psd_warnings(self._open()).decode("utf-8"))
+        return bytes(output), warnings
 
     def pixel(self, x: int, y: int, frame: int = 0) -> int:
         """Render a frame and read one straight-ARGB document-coordinate pixel."""

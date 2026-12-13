@@ -109,17 +109,25 @@ std::string unicodeName(Reader &reader, std::uint64_t remainingBudget)
 }
 
 struct Channel { std::int16_t id; std::uint32_t size; };
+// A bounded PSD user-mask record. The channel bytes are decoded separately
+// from layer pixels and become a document-owned editable grayscale asset.
+struct MaskRecord {
+    std::int32_t x = 0, y = 0, width = 0, height = 0;
+    std::uint8_t outside = 0, flags = 0;
+};
 struct LayerRecord {
     std::int32_t x = 0, y = 0, width = 0, height = 0;
     std::string name;
     RasterBlendMode blend = RasterBlendMode::SourceOver;
     std::uint8_t opacity = 255;
     bool visible = true;
+    bool placed = false, smart = false;
+    std::optional<MaskRecord> mask;
     std::vector<Channel> channels;
 };
 
 void additionalLayerData(Reader &extra, LayerRecord &record,
-                         MediaIoResult &result, std::uint64_t nameBudget)
+                         MediaIoResult &result, std::uint64_t nameBudget, bool smartObjectCaches)
 {
     bool unicode = false;
     while (extra.remaining() != 0) {
@@ -139,6 +147,24 @@ void additionalLayerData(Reader &extra, LayerRecord &record,
         } else if (key == "lclr" || key == "fxrp") {
             if (size != (key == "lclr" ? 8U : 16U)) { invalid("PSD editor metadata has an invalid size"); }
             warning(result, "PSD editor IDs, lock state and editor metadata are not retained");
+        } else if (key == "PlLd" || key == "SoLd") {
+            if (!smartObjectCaches) unsupported("PSD layer feature is not supported: " + std::string(key));
+            bool &seen = key == "PlLd" ? record.placed : record.smart;
+            if (seen) invalid("PSD Smart Object record is duplicated");
+            seen = true;
+            if (key == "PlLd") {
+                if (size < 9 || payload.key() != "plcL" || payload.u32() != 3)
+                    invalid("PSD placed-layer record has an invalid signature or version");
+                const auto idSize = payload.u8();
+                if (!idSize || payload.remaining() < std::size_t(idSize) + 88)
+                    invalid("PSD placed-layer record is truncated");
+                payload.take(idSize);
+            } else if (size < 16 || payload.key() != "soLD" || payload.u32() != 4 || payload.u32() != 16) {
+                invalid("PSD Smart Object record has an invalid signature or version");
+            }
+            // Only the separately validated layer channel cache is imported;
+            // embedded source descriptors are not interpreted or dereferenced.
+            payload.take(payload.remaining());
         } else if (key == "iOpa") {
             if (size != 1 && size != 4) { invalid("PSD fill opacity has an invalid size"); }
             if (payload.u8() != 255) { unsupported("PSD fill opacity is not supported"); }
@@ -147,6 +173,8 @@ void additionalLayerData(Reader &extra, LayerRecord &record,
             unsupported("PSD layer feature is not supported: " + std::string(key));
         }
     }
+    if (record.placed != record.smart) unsupported("PSD Smart Object requires both placed and smart records for cache import");
+    if (record.smart) warning(result, "PSD Smart Objects were imported as raster caches; editable embedded sources are not retained");
     if (!unicode && std::any_of(record.name.begin(), record.name.end(), [](unsigned char c) { return c >= 128; })) {
         unsupported("PSD non-ASCII legacy names require a Unicode layer-name block");
     }
@@ -335,7 +363,7 @@ void validateMergedImage(Reader &file, std::uint32_t width, std::uint32_t height
 }
 
 Document parse(std::span<const std::uint8_t> bytes, const LayeredDocumentImportOptions &options,
-               MediaIoResult &result)
+               MediaIoResult &result, bool smartObjectCaches)
 {
     if (bytes.size() > options.limits.maxInputBytes) { limited("PSD input exceeds the encoded-byte limit"); }
     Reader file(bytes);
@@ -391,16 +419,16 @@ Document parse(std::span<const std::uint8_t> bytes, const LayeredDocumentImportO
         }
         record.x = left; record.y = top; record.width = std::int32_t(layerWidth); record.height = std::int32_t(layerHeight);
         const auto channelCount = info.u16();
-        if (channelCount != 3 && channelCount != 4) { unsupported("PSD layers require RGB and optional transparency channels only"); }
-        std::array<bool, 4> seen{};
+        if (channelCount < 3 || channelCount > 5) { unsupported("PSD layers require RGB and optional transparency and user-mask channels only"); }
+        std::array<bool, 5> seen{};
         for (std::uint16_t channel = 0; channel < channelCount; ++channel) {
             const auto id = info.i16(); const auto size = info.u32();
-            if (id < -1 || id > 2) { unsupported("PSD masks and auxiliary layer channels are not supported"); }
-            const auto slot = std::size_t(id + 1);
+            if (id < -2 || id > 2) { unsupported("PSD auxiliary and real-user mask channels are not supported"); }
+            const auto slot = std::size_t(id + 2);
             if (seen[slot] || size < 2) { invalid("PSD channel IDs are duplicated or channel data is missing"); }
             seen[slot] = true; record.channels.push_back({id, size});
         }
-        if (!seen[1] || !seen[2] || !seen[3]) { invalid("PSD layer is missing an RGB channel"); }
+        if (!seen[2] || !seen[3] || !seen[4]) { invalid("PSD layer is missing an RGB channel"); }
         if (info.key() != "8BIM") { invalid("PSD blend signature is invalid"); }
         record.blend = blendMode(info.key()); record.opacity = info.u8();
         if (info.u8() != 0) { unsupported("PSD clipping layers are not supported"); }
@@ -410,7 +438,29 @@ Document parse(std::span<const std::uint8_t> bytes, const LayeredDocumentImportO
         if (info.u8() != 0) { invalid("PSD layer filler must be zero"); }
         auto extra = info.section();
         auto mask = extra.section();
-        if (mask.remaining()) { unsupported("PSD layer masks are not supported"); }
+        if (mask.remaining()) {
+            if (!seen[0] || mask.remaining() != 20) { unsupported("PSD layer mask requires one ordinary user-mask channel and record"); }
+            MaskRecord value;
+            const auto maskTop = mask.i32(), maskLeft = mask.i32(), maskBottom = mask.i32(), maskRight = mask.i32();
+            const auto maskWidth = std::int64_t(maskRight) - maskLeft;
+            const auto maskHeight = std::int64_t(maskBottom) - maskTop;
+            if (maskWidth <= 0 || maskHeight <= 0 || maskWidth > std::numeric_limits<std::int32_t>::max() ||
+                maskHeight > std::numeric_limits<std::int32_t>::max()) invalid("PSD user-mask rectangle is invalid");
+            const auto maskPixels = std::uint64_t(maskWidth) * std::uint64_t(maskHeight);
+            if (maskPixels > options.limits.maxPixelsPerFrame || maskPixels > std::numeric_limits<std::size_t>::max() / 4 ||
+                maskPixels > (options.limits.maxDecodedBytes - rasterBytes) / 4)
+                limited("PSD user mask exceeds its pixel or decoded-byte limit");
+            rasterBytes += maskPixels * 4;
+            largestPlane = std::max(largestPlane, maskPixels);
+            if (largestPlane > options.limits.maxDecodedBytes - rasterBytes ||
+                nameBytes > options.limits.maxDecodedBytes - rasterBytes - largestPlane)
+                limited("PSD masks and channel scratch exceed the decoded-byte limit");
+            value.x = maskLeft; value.y = maskTop; value.width = std::int32_t(maskWidth); value.height = std::int32_t(maskHeight);
+            value.outside = mask.u8(); value.flags = mask.u8();
+            if (value.flags & ~7U) unsupported("PSD user-mask rendering or parameters are not supported");
+            mask.zeroPadding(2);
+            record.mask = value;
+        } else if (seen[0]) invalid("PSD user-mask channel has no mask record");
         auto ranges = extra.section();
         if (ranges.remaining() % 8 != 0) { invalid("PSD blending ranges have an invalid size"); }
         while (ranges.remaining()) {
@@ -426,7 +476,7 @@ Document parse(std::span<const std::uint8_t> bytes, const LayeredDocumentImportO
         if (record.name.find('\0') != std::string::npos) { invalid("PSD legacy layer name contains a null"); }
         extra.take((4 - ((nameLength + 1) % 4)) % 4);
         additionalLayerData(extra, record, result,
-                            options.limits.maxDecodedBytes - rasterBytes - largestPlane - nameBytes);
+                            options.limits.maxDecodedBytes - rasterBytes - largestPlane - nameBytes, smartObjectCaches);
         nameBytes += record.name.size(); records.push_back(std::move(record));
     }
     // Validate every declared channel span before allocating a raster. Reading
@@ -439,7 +489,26 @@ Document parse(std::span<const std::uint8_t> bytes, const LayeredDocumentImportO
     if (layerAndMask.remaining()) {
         auto globalMask = layerAndMask.section();
         if (globalMask.remaining()) { unsupported("PSD global masks are not supported"); }
-        if (layerAndMask.remaining()) { unsupported("PSD global additional layer features are not supported"); }
+        if (layerAndMask.remaining()) {
+            const bool hasSmart = std::any_of(records.begin(), records.end(), [](const LayerRecord &record) { return record.smart; });
+            if (!smartObjectCaches || !hasSmart) unsupported("PSD global additional layer features are not supported");
+            bool linked = false;
+            while (layerAndMask.remaining()) {
+                if (layerAndMask.remaining() < 12) { layerAndMask.zeroPadding(3); break; }
+                if (layerAndMask.key() != "8BIM") invalid("PSD global layer information signature is invalid");
+                const auto key = layerAndMask.key();
+                const auto size = layerAndMask.u32();
+                if (key != "lnk2" || linked) unsupported("PSD global additional layer feature is not supported: " + std::string(key));
+                linked = true;
+                layerAndMask.take(size);
+                if (size & 1U) layerAndMask.take(1);
+            }
+            if (!linked) invalid("PSD Smart Object linked-data block is missing");
+        } else if (std::any_of(records.begin(), records.end(), [](const LayerRecord &record) { return record.smart; })) {
+            invalid("PSD Smart Object linked-data block is missing");
+        }
+    } else if (std::any_of(records.begin(), records.end(), [](const LayerRecord &record) { return record.smart; })) {
+        invalid("PSD Smart Object linked-data block is missing");
     }
     validateMergedImage(file, width, height, compositeChannels);
 
@@ -455,14 +524,28 @@ Document parse(std::span<const std::uint8_t> bytes, const LayeredDocumentImportO
         const auto suffix = std::to_string(destination);
         RasterAsset asset; asset.id = options.idPrefix + "-asset-" + suffix;
         asset.pixels = makeRasterLayer(record.width, record.height, 0xff000000U);
-        std::vector<std::uint8_t> plane(std::size_t(record.width) * record.height);
+        std::optional<RasterAsset> maskAsset;
+        if (record.mask) {
+            maskAsset.emplace(); maskAsset->id = options.idPrefix + "-mask-" + suffix;
+            maskAsset->pixels = makeRasterLayer(record.mask->width, record.mask->height, 0xff000000U);
+        }
+        std::vector<std::uint8_t> plane;
         for (const auto channel : record.channels) {
-            Reader encoded(info.take(channel.size)); decodeChannel(encoded, plane, record.width, record.height);
-            const auto shift = channel.id == -1 ? 24 : 16 - channel.id * 8;
-            const std::uint32_t clearMask = ~(0xffU << shift);
-            for (std::size_t pixel = 0; pixel < plane.size(); ++pixel) {
-                asset.pixels.pixels[pixel] = (asset.pixels.pixels[pixel] & clearMask)
-                    | (std::uint32_t(plane[pixel]) << shift);
+            const bool isMask = channel.id == -2;
+            const auto channelWidth = isMask ? record.mask->width : record.width;
+            const auto channelHeight = isMask ? record.mask->height : record.height;
+            plane.resize(std::size_t(channelWidth) * channelHeight);
+            Reader encoded(info.take(channel.size)); decodeChannel(encoded, plane, channelWidth, channelHeight);
+            if (isMask) {
+                for (std::size_t pixel = 0; pixel < plane.size(); ++pixel)
+                    maskAsset->pixels.pixels[pixel] = 0xff000000U | std::uint32_t(plane[pixel]) * 0x010101U;
+            } else {
+                const auto shift = channel.id == -1 ? 24 : 16 - channel.id * 8;
+                const std::uint32_t clearMask = ~(0xffU << shift);
+                for (std::size_t pixel = 0; pixel < plane.size(); ++pixel) {
+                    asset.pixels.pixels[pixel] = (asset.pixels.pixels[pixel] & clearMask)
+                        | (std::uint32_t(plane[pixel]) << shift);
+                }
             }
         }
         StaticBitmapLayer layer; layer.properties.id = options.idPrefix + "-layer-" + suffix;
@@ -470,6 +553,20 @@ Document parse(std::span<const std::uint8_t> bytes, const LayeredDocumentImportO
         layer.properties.opacity = double(record.opacity) / 255.0; layer.properties.blendMode = record.blend;
         layer.properties.transform.translationX = record.x; layer.properties.transform.translationY = record.y;
         layer.content = StaticSource{asset.id};
+        if (record.mask) {
+            LayerMask mask;
+            mask.assetId = maskAsset->id;
+            mask.enabled = (record.mask->flags & 2U) == 0;
+            mask.inverted = (record.mask->flags & 4U) != 0;
+            // PSD mask rectangles use absolute document coordinates. The
+            // position flag records unlinking, not relative on-disk bounds.
+            mask.linkedToLayer = (record.mask->flags & 1U) == 0;
+            mask.outsideCoverage = double(record.mask->outside) / 255.0;
+            mask.transform.translationX = double(record.mask->x) - (mask.linkedToLayer ? record.x : 0);
+            mask.transform.translationY = double(record.mask->y) - (mask.linkedToLayer ? record.y : 0);
+            layer.properties.appearance.rasterMask = std::move(mask);
+            document.assets.push_back(std::move(*maskAsset));
+        }
         document.layers[destination] = std::move(layer); document.assets[destination] = std::move(asset);
     }
     return document;
@@ -478,10 +575,10 @@ Document parse(std::span<const std::uint8_t> bytes, const LayeredDocumentImportO
 } // namespace
 
 LayeredDocumentImportResult decodePsd(std::span<const std::uint8_t> bytes,
-                                     const LayeredDocumentImportOptions &options)
+                                     const LayeredDocumentImportOptions &options, bool smartObjectCaches)
 {
     LayeredDocumentImportResult result; result.format = "psd";
-    try { result.document = parse(bytes, options, result.result); }
+    try { result.document = parse(bytes, options, result.result, smartObjectCaches); }
     catch (const ParseFailure &failure) {
         result.result = {failure.code, failure.message, {}};
     }

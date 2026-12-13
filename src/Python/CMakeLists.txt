@@ -40,6 +40,11 @@ install(FILES ProjectedStrokeBridge.h CanvasControlBridge.h DESTINATION ${CMAKE_
 if(BUILD_TESTING)
     find_package(Python3 3.9 COMPONENTS Interpreter QUIET)
     if(Python3_Interpreter_FOUND)
+        add_test(NAME iiSharedCanvas.Native.PsdCompatibilityPython
+            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/PsdCompatibilityPythonTest.py"
+                    "$<TARGET_FILE:iiSharedCanvasPython>" "${CMAKE_CURRENT_SOURCE_DIR}")
+        set_tests_properties(iiSharedCanvas.Native.PsdCompatibilityPython PROPERTIES TIMEOUT 120
+            ENVIRONMENT_MODIFICATION "DYLD_LIBRARY_PATH=unset:;DYLD_FALLBACK_LIBRARY_PATH=unset:;DYLD_FRAMEWORK_PATH=unset:;LD_LIBRARY_PATH=unset:")
         add_executable(iiSharedCanvasNativeVideoSourceFrameFixture ../../tests/VideoSourceFrameFixture.cpp)
         target_link_libraries(iiSharedCanvasNativeVideoSourceFrameFixture PRIVATE iiSharedCanvas::Native)
         add_test(NAME iiSharedCanvas.Native.VideoSourceFramePython
