@@ -364,6 +364,11 @@ add_library(iiSharedCanvasCore ${IISHAREDCANVAS_LIBRARY_TYPE}
         src/Video/VideoCodec.h)
 add_library(iiSharedCanvas::Core ALIAS iiSharedCanvasCore)
 add_library(iiSharedCanvas ${IISHAREDCANVAS_LIBRARY_TYPE} src/Compatibility.cpp)
+if(WIN32 AND IISHAREDCANVAS_BUILD_SHARED)
+    # The facade has only an anchor; exporting it makes MSVC emit the import
+    # library required by the existing iiSharedCanvas::iiSharedCanvas target.
+    set_target_properties(iiSharedCanvas PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+endif()
 if(IISHAREDCANVAS_BUILD_SHARED)
     foreach(canvas_target IN ITEMS iiSharedCanvas iiSharedCanvasCore)
         if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
@@ -403,8 +408,10 @@ target_link_libraries(iiSharedCanvasCore PUBLIC
         Qt6::Core Qt6::Gui)
 target_link_libraries(iiSharedCanvasCore PRIVATE ZLIB::ZLIB libzip::zip iiFileProvider::Native iiSDKCore::Contracts)
 target_include_directories(iiSharedCanvasCore SYSTEM PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/boost_multiprecision/include"
         "${CMAKE_CURRENT_SOURCE_DIR}/third_party/fast_float"
         "${CMAKE_CURRENT_SOURCE_DIR}/third_party/clipper2/include")
+target_compile_definitions(iiSharedCanvasCore PRIVATE BOOST_MP_STANDALONE=1)
 if((APPLE OR UNIX) AND NOT EMSCRIPTEN)
     target_link_options(iiSharedCanvasCore INTERFACE
             "LINKER:-rpath,$<TARGET_FILE_DIR:iiFileProvider::Native>"
@@ -539,6 +546,8 @@ install(FILES LICENSE NOTICE.md
         DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/iiSharedCanvas)
 install(FILES third_party/fast_float/LICENSE-MIT third_party/fast_float/UPSTREAM.md
         DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/iiSharedCanvas/fast_float)
+install(FILES third_party/boost_multiprecision/LICENSE third_party/boost_multiprecision/UPSTREAM.md
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/iiSharedCanvas/boost_multiprecision)
 install(FILES third_party/clipper2/LICENSE
         DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/iiSharedCanvas/clipper2)
 install(FILES docs/LAYER_COMPOSITING.md docs/PHOTOSHOP_LAYER_COMPARISON.md docs/FOUR_LAYER_TYPES.md docs/DYNAMIC_FRAME_CONTENT.md docs/ARTBOARDS.md docs/ARTBOARD_PRESENTATION.md docs/CONTROLNET_PARAMETERS.md docs/IP_ADAPTER.md docs/REFERENCE.md docs/TILE.md docs/SHUFFLE.md docs/NORMAL_MAP.md docs/MLSD.md docs/BINARY_LINE_CONTROL.md docs/LINE_ART.md docs/DEPTH.md docs/POSE.md docs/SEMANTIC_SEGMENT.md docs/CANVAS_MEDIA.md docs/AUDIO_TIMELINE.md README.md docs/API.md docs/BLUEPRINT.md docs/FORMAT.md docs/DEPENDENCIES.md docs/PERSISTENCE.md docs/MEDIA_IO.md docs/BuildComponents.md
@@ -596,6 +605,9 @@ if(BUILD_TESTING)
     if(WIN32)
         add_library(iiSharedCanvasWindowsHeaderMacros OBJECT tests/WindowsHeaderMacrosTest.cpp)
         target_link_libraries(iiSharedCanvasWindowsHeaderMacros PRIVATE iiSharedCanvas::Core)
+        if(MSVC)
+            target_compile_options(iiSharedCanvasWindowsHeaderMacros PRIVATE /we4273)
+        endif()
     endif()
     add_executable(iiSharedCanvasIiscUpgradeCliTest tests/IiscUpgradeCliTest.cpp)
     target_link_libraries(iiSharedCanvasIiscUpgradeCliTest PRIVATE iiSharedCanvas::iiSharedCanvas SQLite3::SQLite3)

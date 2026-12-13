@@ -20,6 +20,13 @@ namespace
 {
 using Coordinate = std::pair<std::int32_t, std::int32_t>;
 constexpr std::string_view Pixels = "pixels", Extent = "extent", Chunks = "chunks", Canvas = "canvas";
+// 준비한 청크 상태를 잠시 공개할 때 인자 구성 또는 적용 중 예외가 나도 복원한다.
+struct OriginalChunksRollback
+{
+    std::map<Coordinate, std::uint8_t> &current, &previous;
+    bool committed = false;
+    ~OriginalChunksRollback() noexcept { if (!committed) current.swap(previous); }
+};
 bool less(Coordinate a, Coordinate b)
 {
     return std::pair{a.second, a.first} < std::pair{b.second, b.first};
@@ -763,8 +770,7 @@ std::optional<CanvasRegion> BitmapEditJournal::stagedPixelRegion() const noexcep
 DevicePixelRect BitmapEditJournal::discardStagedPixels() noexcept
 {
     if (!stagedPixels()) return {};
-    const BitmapPixelPreview empty;
-    const auto changed = pixelPreview_->difference(empty, stagedClip_);
+    const auto changed = pixelPreview_->differenceFromOriginal(stagedClip_);
     finish();
     return changed;
 }
@@ -938,8 +944,7 @@ RasterHistoryResult BitmapEditJournal::replacePixelPreview(Document &d, std::str
         auto nextRegion = stagedRegion_;
         if (pixelCanvas_)
         {
-            const BitmapPixelPreview empty;
-            const auto changed = candidate->difference(empty, PreviewWorld);
+            const auto changed = candidate->differenceFromOriginal(PreviewWorld);
             nextRegion = *pixelCanvas_;
             if (!isEmpty(changed) && !contains(regionBounds(*pixelCanvas_), changed))
             {
@@ -965,6 +970,7 @@ RasterHistoryResult BitmapEditJournal::replacePixelPreview(Document &d, std::str
                                      return it->second;
                                  });
         originalChunks_.swap(originals);
+        OriginalChunksRollback rollback{originalChunks_, originals};
         const auto applied = apply(d, id, output.patches, {}, std::move(flags), previewLabel_,
                                    nullptr, candidate.get(), pixelCanvas_ ? nextRegion : std::nullopt);
         if (applied.ok())
@@ -978,9 +984,8 @@ RasterHistoryResult BitmapEditJournal::replacePixelPreview(Document &d, std::str
                 stagedClip_ = outputBounds;
                 dirty = differenceBounds;
             }
+            rollback.committed = true;
         }
-        else
-            originalChunks_.swap(originals);
         return applied;
     }
     catch (const std::bad_alloc &)
@@ -1776,6 +1781,7 @@ RasterHistoryResult BitmapEditJournal::preview(Document &d, std::string_view id,
                                      return it->second;
                                  });
         originalChunks_.swap(originals);
+        OriginalChunksRollback rollback{originalChunks_, originals};
         const auto result =
             apply(d, id, output.patches, {}, std::move(flags), "Bitmap stroke", candidate.get(), nullptr, nextCanvas);
         if (result.ok())
@@ -1783,9 +1789,8 @@ RasterHistoryResult BitmapEditJournal::preview(Document &d, std::string_view id,
             stroke_ = std::move(candidate);
             previewChanged_ = result.changed;
             previewAdmission_ = result;
+            rollback.committed = true;
         }
-        else
-            originalChunks_.swap(originals);
         return result;
     }
     catch (const std::bad_alloc &)

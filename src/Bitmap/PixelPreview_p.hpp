@@ -118,15 +118,28 @@ class BitmapPixelPreview final
     [[nodiscard]] DevicePixelRect difference(const BitmapPixelPreview &previous,
                                              DevicePixelRect clip) const noexcept
     {
+        return differenceFrom(&previous, clip);
+    }
+    // 이 타일을 원본과 비교할 때 빈 맵을 생성하지 않는다.
+    [[nodiscard]] DevicePixelRect differenceFromOriginal(DevicePixelRect clip) const noexcept
+    {
+        return differenceFrom(nullptr, clip);
+    }
+
+  private:
+    [[nodiscard]] DevicePixelRect differenceFrom(const BitmapPixelPreview *previous,
+                                                 DevicePixelRect clip) const noexcept
+    {
         bool changed = false;
         int left = 0, top = 0, right = 0, bottom = 0;
-        auto current = tiles_.begin(), before = previous.tiles_.begin();
-        while (current != tiles_.end() || before != previous.tiles_.end())
+        const auto previousEnd = previous ? previous->tiles_.end() : tiles_.end();
+        auto current = tiles_.begin(), before = previous ? previous->tiles_.begin() : previousEnd;
+        while (current != tiles_.end() || before != previousEnd)
         {
-            const bool onlyCurrent = before == previous.tiles_.end() ||
+            const bool onlyCurrent = before == previousEnd ||
                 (current != tiles_.end() && current->first < before->first);
             const bool onlyBefore = current == tiles_.end() ||
-                (before != previous.tiles_.end() && before->first < current->first);
+                (before != previousEnd && before->first < current->first);
             const auto key = onlyBefore ? before->first : current->first;
             const Tile *now = onlyBefore ? nullptr : current->second.get();
             const Tile *old = onlyCurrent ? nullptr : before->second.get();
@@ -151,6 +164,8 @@ class BitmapPixelPreview final
         }
         return changed ? DevicePixelRect{{left, top}, right - left, bottom - top} : DevicePixelRect{};
     }
+
+  public:
     template <class ReadPixel>
     [[nodiscard]] bool matchesOriginal(DevicePixelRect clip, ReadPixel read) const
     {

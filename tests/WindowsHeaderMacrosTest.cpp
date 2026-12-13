@@ -15,3 +15,5 @@
 #if !defined(min) || !defined(max)
 #error "iiSharedCanvas public headers must preserve the consuming application's macros"
 #endif
+static_assert(min(3, 7) == 3 && max(3, 7) == 7,
+              "iiSharedCanvas public headers must preserve macro behavior");

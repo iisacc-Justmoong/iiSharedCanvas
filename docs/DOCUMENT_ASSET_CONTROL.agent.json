@@ -10,9 +10,9 @@
   },
   "source": {
     "path": "docs/DOCUMENT_ASSET_CONTROL.md",
-    "sha256": "8d775a39c9cefa8cc0ceebc1c4e105a63bd714a0c6401ddd60fb75d500e46a52",
-    "bytes": 7099,
-    "line_count": 94,
+    "sha256": "302f7396314907238d16fe8f3ef6d013813cd1c26147d1fe39cac7e0f3f447ed",
+    "bytes": 7324,
+    "line_count": 97,
     "encoding": "utf-8",
     "language": "ko"
   },
@@ -158,21 +158,21 @@
       "id": "b000019",
       "kind": "paragraph",
       "start_line": 44,
-      "end_line": 51,
-      "raw": "`DocumentInfoSnapshotBuilder`는 문서의 형식·캔버스·타임라인·레이어·자산과\n선택적인 파일 및 이력 정보를 소유된 값으로 수집한다. 스냅샷은 원본 픽셀이나\n내장 문서 전체를 복사하지 않고, 이후 원본 편집이나 소멸의 영향을 받지 않는다.\n문서 저작 리비전과 작업 파일 저장 리비전은 별도로 표시한다. 정보 조회는\n저장·저작 정보 변경·Undo 항목을 만들지 않는다. 문서와 이력의 스레드 수명\n계약은 기존 소유자의 계약을 따른다.\n연결 자산의 선택 프레임과 보유 바이트 수, 작업 파일 경로와 저장 버전도\n스냅샷에서 확인할 수 있다. 파일 경로는 정보이며 자산 연결에 사용하지 않는다.\n"
+      "end_line": 54,
+      "raw": "`DocumentInfoSnapshotBuilder`는 문서의 형식·캔버스·타임라인·레이어·자산과\n선택적인 파일 및 이력 정보를 소유된 값으로 수집한다. 스냅샷은 원본 픽셀이나\n내장 문서 전체를 복사하지 않고, 이후 원본 편집이나 소멸의 영향을 받지 않는다.\n문서 저작 리비전과 작업 파일 저장 리비전은 별도로 표시한다. 정보 조회는\n저장·저작 정보 변경·Undo 항목을 만들지 않는다. 문서와 이력의 스레드 수명\n계약은 기존 소유자의 계약을 따른다.\n연결 자산의 선택 프레임과 보유 바이트 수, 작업 파일 경로와 저장 버전도\n스냅샷에서 확인할 수 있다. 파일 경로는 정보이며 자산 연결에 사용하지 않는다.\n스냅샷 경로는 열린 `DocumentFile::filePath()`의 값을 그대로 보유한다. 호출자가\n전달한 경로와 비교할 때는 플랫폼의 경로 구분자 차이를 정규화해 같은 경로인지\n확인한다.\n"
     },
     {
       "id": "b000020",
       "kind": "blank",
-      "start_line": 52,
-      "end_line": 52,
+      "start_line": 55,
+      "end_line": 55,
       "raw": "\n"
     },
     {
       "id": "b000021",
       "kind": "heading",
-      "start_line": 53,
-      "end_line": 53,
+      "start_line": 56,
+      "end_line": 56,
       "raw": "## 마지막 편집 토글\n",
       "level": 2,
       "title": "마지막 편집 토글"
@@ -180,29 +180,29 @@
     {
       "id": "b000022",
       "kind": "blank",
-      "start_line": 54,
-      "end_line": 54,
+      "start_line": 57,
+      "end_line": 57,
       "raw": "\n"
     },
     {
       "id": "b000023",
       "kind": "paragraph",
-      "start_line": 55,
-      "end_line": 59,
+      "start_line": 58,
+      "end_line": 62,
       "raw": "`LastEditToggle`은 명시적으로 선택한 마지막 이력 항목의 적용 전후를 Undo와\nRedo로 전환한다. 항목의 안정적인 식별자를 확인해 다른 명령을 대신 되돌리지\n않는다. 새로운 편집, 이력 재설정, 외부 변경, 활성 미리보기 또는 닫힌 파일로\n대상 항목을 안전하게 전환할 수 없으면 실패를 반환하고 커서를 보존한다.\n실패한 Undo/Redo의 파일 및 이력 원자성은 `DocumentHistory` 계약과 같다.\n"
     },
     {
       "id": "b000024",
       "kind": "blank",
-      "start_line": 60,
-      "end_line": 60,
+      "start_line": 63,
+      "end_line": 63,
       "raw": "\n"
     },
     {
       "id": "b000025",
       "kind": "heading",
-      "start_line": 61,
-      "end_line": 61,
+      "start_line": 64,
+      "end_line": 64,
       "raw": "## 다시 편집할 수 있는 래스터 변경\n",
       "level": 2,
       "title": "다시 편집할 수 있는 래스터 변경"
@@ -210,43 +210,43 @@
     {
       "id": "b000026",
       "kind": "blank",
-      "start_line": 62,
-      "end_line": 62,
+      "start_line": 65,
+      "end_line": 65,
       "raw": "\n"
     },
     {
       "id": "b000027",
       "kind": "paragraph",
-      "start_line": 63,
-      "end_line": 68,
+      "start_line": 66,
+      "end_line": 71,
       "raw": "`ReeditableRasterChange`는 선택한 유한 래스터의 원본 픽셀을 소유하고\n색상 조정 또는 래스터 효과의 설정을 변경할 때마다 그 원본을 기준으로 새\n결과를 계산한다. 이전 결과 위에 같은 효과를 누적하지 않는다. 각 확정은 기존\n`DocumentHistory`의 한 항목이며 Undo와 Redo에 참여한다. 대상 픽셀이나 문서가\n세션 밖에서 변경되면 덮어쓰지 않고 충돌을 반환한다. 계산 실패, 잘못된 설정,\n저장 실패 및 이력 예산 초과는 기존 픽셀과 이력을 보존한다.\n"
     },
     {
       "id": "b000028",
       "kind": "blank",
-      "start_line": 69,
-      "end_line": 69,
+      "start_line": 72,
+      "end_line": 72,
       "raw": "\n"
     },
     {
       "id": "b000029",
       "kind": "paragraph",
-      "start_line": 70,
-      "end_line": 75,
+      "start_line": 73,
+      "end_line": 78,
       "raw": "원본과 결과를 보관하는 메모리의 상한은 호출자가 지정할 수 있다. 이 세션과\nUndo/Redo 이력은 현재 문서 편집 세션의 상태이며 파일을 다시 열 때 자동으로\n복구된다고 가정하지 않는다. 브러시 입력 궤적과 재생 명령은 저장하지 않는다.\n`settings()`는 마지막으로 성공한 조정 또는 효과 설정을 돌려준다.\n예산은 원본·직전 결과·다음 결과에 필요한 세 개의 ARGB 픽셀 버퍼를 기준으로\n검사한다. 래스터 처리 내부 임시 할당과 이력 저장은 각각의 기존 예산을 따른다.\n"
     },
     {
       "id": "b000030",
       "kind": "blank",
-      "start_line": 76,
-      "end_line": 76,
+      "start_line": 79,
+      "end_line": 79,
       "raw": "\n"
     },
     {
       "id": "b000031",
       "kind": "heading",
-      "start_line": 77,
-      "end_line": 77,
+      "start_line": 80,
+      "end_line": 80,
       "raw": "## Python 사용\n",
       "level": 2,
       "title": "Python 사용"
@@ -254,29 +254,29 @@
     {
       "id": "b000032",
       "kind": "blank",
-      "start_line": 78,
-      "end_line": 78,
+      "start_line": 81,
+      "end_line": 81,
       "raw": "\n"
     },
     {
       "id": "b000033",
       "kind": "paragraph",
-      "start_line": 79,
-      "end_line": 84,
+      "start_line": 82,
+      "end_line": 87,
       "raw": "선택적 `IISHAREDCANVAS_BUILD_PYTHON_API` 빌드의 `CanvasDocument`는 래스터\n문서 생성과 IISC 바이트 읽기·쓰기, `embed`, `replace_linked`, `snapshot`,\n`capture_last_edit`/`toggle_last_edit`, `begin_reeditable`과\n`reedit_adjustment`/`reedit_effect`를 제공한다. 설정 키는 C++ `ColorAdjustment`,\n`RasterEffect` 필드명이며 effect 종류는 `RasterEffectKind` 선언 순서의 정수이다.\n핸들은 단일 스레드 전용이며 `with` 문 또는 `close()`로 해제한다.\n"
     },
     {
       "id": "b000034",
       "kind": "blank",
-      "start_line": 85,
-      "end_line": 85,
+      "start_line": 88,
+      "end_line": 88,
       "raw": "\n"
     },
     {
       "id": "b000035",
       "kind": "heading",
-      "start_line": 86,
-      "end_line": 86,
+      "start_line": 89,
+      "end_line": 89,
       "raw": "## 검증 범위\n",
       "level": 2,
       "title": "검증 범위"
@@ -284,15 +284,15 @@
     {
       "id": "b000036",
       "kind": "blank",
-      "start_line": 87,
-      "end_line": 87,
+      "start_line": 90,
+      "end_line": 90,
       "raw": "\n"
     },
     {
       "id": "b000037",
       "kind": "paragraph",
-      "start_line": 88,
-      "end_line": 94,
+      "start_line": 91,
+      "end_line": 97,
       "raw": "계약 검사는 내장 복사·공유·교체·직렬화 왕복, 중첩 및 손상 거부, 분리된\n정보 스냅샷, 마지막 항목 식별·분기 충돌, 원본 기준 재계산과 예산·실패 보존을\n포함한다. 파일 바인딩은 작업 파일의 저장 및 재개방을 별도로 검사한다.\n할당 실패 주입은 현재 iiSharedCanvas의 삽입·교체·롤백을 검사한다. macOS에서\n설치된 iiFileProvider의 `Authorship::fromDump` 정규식 내부에 실패를 주입하면\n접근 오류가 발생해 그 내부 할당 지점은 주입 대상에서 제외한다. 이 결과는 해당\n하위 디코더의 할당 실패 안전성을 입증하지 않는다.\n"
     }
   ],
@@ -327,7 +327,7 @@
       "level": 2,
       "title": "마지막 편집 토글",
       "anchor": "마지막-편집-토글",
-      "start_line": 53
+      "start_line": 56
     },
     {
       "block_id": "b000025",
@@ -335,7 +335,7 @@
       "level": 2,
       "title": "다시 편집할 수 있는 래스터 변경",
       "anchor": "다시-편집할-수-있는-래스터-변경",
-      "start_line": 61
+      "start_line": 64
     },
     {
       "block_id": "b000031",
@@ -343,7 +343,7 @@
       "level": 2,
       "title": "Python 사용",
       "anchor": "python-사용",
-      "start_line": 77
+      "start_line": 80
     },
     {
       "block_id": "b000035",
@@ -351,18 +351,68 @@
       "level": 2,
       "title": "검증 범위",
       "anchor": "검증-범위",
-      "start_line": 86
+      "start_line": 89
     }
   ],
   "indexes": {
-    "directive_candidates": [],
+    "directive_candidates": [
+      {
+        "block_id": "b000007",
+        "line": 9,
+        "text": "소유한다. 원본 경로, 외부 파일 핸들이나 원본 문서의 수명에 의존하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000011",
+        "line": 23,
+        "text": "결과는 분리된 픽셀이며 원본이나 상위 문서를 수정하지 않는다. 중첩 문서,",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000015",
+        "line": 40,
+        "text": "다시 빌드해야 한다. 작업 파일 내부 저장 스키마는 기존 버전 2를 유지한다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000019",
+        "line": 51,
+        "text": "스냅샷에서 확인할 수 있다. 파일 경로는 정보이며 자산 연결에 사용하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000027",
+        "line": 68,
+        "text": "결과를 계산한다. 이전 결과 위에 같은 효과를 누적하지 않는다. 각 확정은 기존",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000029",
+        "line": 75,
+        "text": "복구된다고 가정하지 않는다. 브러시 입력 궤적과 재생 명령은 저장하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      },
+      {
+        "block_id": "b000037",
+        "line": 97,
+        "text": "하위 디코더의 할당 실패 안전성을 입증하지 않는다.",
+        "basis": "lexical_match",
+        "context": "paragraph"
+      }
+    ],
     "commands": [],
     "links": [],
     "tables": []
   },
   "provenance": {
     "generator": "workspace-docs",
-    "version": "1.0.0-compatible",
+    "version": "1.0.0",
     "profile": "lossless-blocks-v1",
     "derived": true
   }
