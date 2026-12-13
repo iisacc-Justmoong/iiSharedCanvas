@@ -24,10 +24,35 @@
 namespace allocation {
 thread_local bool observe = false;
 thread_local std::size_t live = 0, peak = 0;
+#if defined(IISC_TEST_WINDOWS_SHARED_ALLOCATOR) && !MANY_CHUNKS_ASAN
+// DLLs can pass allocations across the module boundary. Keep returned pointers
+// compatible with the CRT heap instead of placing private headers before them.
+struct Entry { void *pointer; std::size_t size; };
+thread_local Entry entries[16384]{};
+bool remember(void *pointer, std::size_t size) {
+    if (!observe) return true;
+    for (auto &entry : entries) if (!entry.pointer) {
+        entry = {pointer, size}; live += size; peak = std::max(peak, live); return true;
+    }
+    return false;
+}
+void forget(void *pointer) {
+    for (auto &entry : entries) if (entry.pointer == pointer) {
+        live -= entry.size; entry = {}; return;
+    }
+}
+#else
 struct alignas(std::max_align_t) Header { std::size_t size; bool tracked; };
+#endif
 }
 #if !MANY_CHUNKS_ASAN
 void *operator new(std::size_t n) {
+#if defined(IISC_TEST_WINDOWS_SHARED_ALLOCATOR)
+    auto *pointer = std::malloc(n ? n : 1);
+    if (!pointer) throw std::bad_alloc();
+    if (!allocation::remember(pointer, n)) { std::free(pointer); throw std::bad_alloc(); }
+    return pointer;
+#else
     if (n > std::numeric_limits<std::size_t>::max() - sizeof(allocation::Header)) throw std::bad_alloc();
     auto *header = static_cast<allocation::Header *>(std::malloc(sizeof(allocation::Header) + (n ? n : 1)));
     if (!header) throw std::bad_alloc();
@@ -37,13 +62,19 @@ void *operator new(std::size_t n) {
         allocation::peak = std::max(allocation::peak, allocation::live);
     }
     return header + 1;
+#endif
 }
 void *operator new[](std::size_t n) { return ::operator new(n); }
 void operator delete(void *p) noexcept {
     if (!p) return;
+#if defined(IISC_TEST_WINDOWS_SHARED_ALLOCATOR)
+    allocation::forget(p);
+    std::free(p);
+#else
     auto *header = static_cast<allocation::Header *>(p) - 1;
     if (header->tracked) allocation::live -= header->size;
     std::free(header);
+#endif
 }
 void operator delete[](void *p) noexcept { ::operator delete(p); }
 void operator delete(void *p, std::size_t) noexcept { ::operator delete(p); }
@@ -82,6 +113,12 @@ int main() {
         okay = false;
     }
 #endif
-    std::cout << "OVERLAY_MANY_CHUNKS count=64 output=256x256 peak_live_cpp=" << allocation::peak << '\n';
+    std::cout << "OVERLAY_MANY_CHUNKS count=64 output=256x256 "
+#if defined(IISC_TEST_WINDOWS_SHARED_ALLOCATOR) && !MANY_CHUNKS_ASAN
+              << "peak_live_instrumented_bytes="
+#else
+              << "peak_live_cpp="
+#endif
+              << allocation::peak << '\n';
     return okay ? 0 : 1;
 }

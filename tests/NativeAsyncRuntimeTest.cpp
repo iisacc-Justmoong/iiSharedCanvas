@@ -5,6 +5,15 @@
 #include <memory>
 #include <stdexcept>
 #include <utility>
+#if defined(IISC_VERIFY_WINDOWS_CORE_DLL)
+#define WIN32_LEAN_AND_MEAN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <filesystem>
+#include <iterator>
+#endif
 
 namespace {
 // This adapter belongs to the consumer: neither SDK needs to include the other.
@@ -25,6 +34,22 @@ private:
 
 int main()
 {
+#if defined(IISC_VERIFY_WINDOWS_CORE_DLL)
+    wchar_t loaded[32768]{}, expected[32768]{}, moduleName[32768]{};
+    const auto nameLength = GetEnvironmentVariableW(
+        L"IISC_CORE_MODULE_NAME", moduleName, static_cast<DWORD>(std::size(moduleName)));
+    const auto module = nameLength && nameLength < std::size(moduleName) ? GetModuleHandleW(moduleName) : nullptr;
+    const auto length = module ? GetModuleFileNameW(module, loaded, static_cast<DWORD>(std::size(loaded))) : 0;
+    const auto expectedLength = GetEnvironmentVariableW(
+        L"IISC_EXPECTED_CORE_DLL", expected, static_cast<DWORD>(std::size(expected)));
+    std::error_code error;
+    if (!length || length >= std::size(loaded) || !expectedLength || expectedLength >= std::size(expected) ||
+        !std::filesystem::equivalent(loaded, expected, error) || error) {
+        std::cerr << "The Runtime test loaded an unexpected SDKCore DLL\n";
+        return 1;
+    }
+    std::wcout << L"ASYNC_RUNTIME_CORE_DLL=" << loaded << L'\n';
+#endif
     using namespace iiSharedCanvas;
     auto runtime = std::make_shared<ii::runtime::Runtime>(ii::runtime::RuntimeOptions{2, 16});
     auto executor = std::make_shared<RuntimeExecutor>(runtime);

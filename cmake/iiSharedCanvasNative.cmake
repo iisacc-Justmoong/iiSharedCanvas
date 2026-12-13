@@ -187,6 +187,15 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME iiSharedCanvas.Native.AsyncRuntime COMMAND iiSharedCanvasNativeAsyncRuntimeTest)
     set_tests_properties(iiSharedCanvas.Native.AsyncRuntime PROPERTIES TIMEOUT 120)
+    if(WIN32 AND NOT CMAKE_CROSSCOMPILING)
+        get_target_property(_iisc_core_kind iiSDKCore::iiSDKCore TYPE)
+        if(_iisc_core_kind STREQUAL "SHARED_LIBRARY")
+            target_compile_definitions(iiSharedCanvasNativeAsyncRuntimeTest PRIVATE IISC_VERIFY_WINDOWS_CORE_DLL=1)
+            add_test(NAME iiSharedCanvas.Native.AsyncRuntimeWrongCore COMMAND iiSharedCanvasNativeAsyncRuntimeTest)
+            set_tests_properties(iiSharedCanvas.Native.AsyncRuntimeWrongCore PROPERTIES TIMEOUT 120 WILL_FAIL TRUE)
+            set(_iisc_verify_windows_core TRUE)
+        endif()
+    endif()
     add_executable(iiSharedCanvasNativeDocumentCommitTest tests/DocumentCommitTest.cpp)
     target_link_libraries(iiSharedCanvasNativeDocumentCommitTest PRIVATE iiSharedCanvas::Native)
     add_test(NAME iiSharedCanvas.Native.DocumentCommit COMMAND iiSharedCanvasNativeDocumentCommitTest)
@@ -225,11 +234,37 @@ if(BUILD_TESTING)
     set_tests_properties(iiSharedCanvas.Native.Contracts PROPERTIES TIMEOUT 60)
     find_package(iiJson 0.1 CONFIG REQUIRED)
     find_package(Threads REQUIRED)
+    if(WIN32 AND MSVC AND IISHAREDCANVAS_BUILD_SHARED)
+        # Executable operator new does not interpose on MSVC DLLs. The support
+        # object redirects the current test process's heap imports only.
+        add_library(iiSharedCanvasWindowsAllocationProbe OBJECT tests/WindowsSharedAllocationProbe.cpp)
+        target_compile_features(iiSharedCanvasWindowsAllocationProbe PRIVATE cxx_std_23)
+        set(_iisc_windows_allocator_cases
+            BitmapFileRegion BitmapHistoryAllocation BitmapHistoryPublicationAllocation
+            DocumentAssetLayerHistoryAllocation DocumentAssetLayerHistory DocumentCompoundHistoryAllocation
+            DocumentCompoundHistory DocumentGrowingStroke8K DocumentGrowingStrokeAllocation
+            DocumentHistoryPreviewAllocation DocumentHistoryAllocation DocumentLayerHistory
+            DocumentLinkedCanvasAllocation DocumentStagedPixelPreview8K DocumentStagedPixelPreviewAllocation
+            DocumentStrokeHistoryAllocation DocumentStrokeHistory FrameCompositionReuse FrameOverlayRender8K
+            FrameOverlayRenderManyChunks InteractiveStroke LayerFileEdit LayerVersionMediaPreservation
+            LayerStructureFile MaskRegion StrokeCompositeBatch WorkingFileReopenAllocation WorkingSnapshotAllocation)
+        add_executable(iiSharedCanvasWindowsAllocationProbeTest tests/WindowsSharedAllocationProbeTest.cpp
+            $<TARGET_OBJECTS:iiSharedCanvasWindowsAllocationProbe>)
+        target_link_libraries(iiSharedCanvasWindowsAllocationProbeTest PRIVATE iiSharedCanvas::Native)
+        add_test(NAME iiSharedCanvas.Native.WindowsSharedAllocationProbe COMMAND iiSharedCanvasWindowsAllocationProbeTest)
+        add_test(NAME iiSharedCanvas.Native.WindowsSharedAllocationWrongDll COMMAND iiSharedCanvasWindowsAllocationProbeTest)
+        set_tests_properties(iiSharedCanvas.Native.WindowsSharedAllocationProbe PROPERTIES TIMEOUT 60)
+        set_tests_properties(iiSharedCanvas.Native.WindowsSharedAllocationWrongDll PROPERTIES TIMEOUT 60 WILL_FAIL TRUE)
+    endif()
     foreach(_case LayerBasedSlice LayerSliceLayout VideoSourceFramePlan SequenceOperations SequencePersistenceRich SequenceRasterFlatten TimelineSequencePlanning TimelineFrameMatching TimelineNestedFrameMatching OpticalFlow ChannelExchange CanvasOperations LayerEditing LayerReverse TextLayer LayerContentOperations SelectionLayerRelations LayerGroupMask GroupVectorMask DocumentAssetControl DocumentLinkedCanvasAllocation FiniteChunkRaster ArtboardRegion AudioPreviewNative CameraRaw NativeIiscUpgrade NativeAsyncFrameRender NativeSvgExport NativePdfExport NativeTimelineXmlWriter NativeTimelineInterchange NativeVideoFrameDecoder NativeVideoFrameEncoder BitmapEditor ProjectedStroke BitmapInput BitmapWetBrush BitmapClock BitmapHistory BitmapHistoryPublication BitmapHistoryPublicationAllocation BitmapHistoryAllocation InteractiveStroke StrokeCompositeBatch BitmapPixelPreview BitmapFileRegion WorkingFileTiles WorkingSnapshotAllocation WorkingFileReopenAllocation LayerFileEdit LayerVersionMediaPreservation DocumentHistory DocumentHistoryAllocation DocumentHistoryPreview DocumentHistoryPreviewAllocation DocumentStagedPixelPreview DocumentStagedPixelPreviewAllocation DocumentStagedPixelPreview8K BitmapProcessing SelectionGeometry TiledMask TiledMaskEditor GradientRaster MagneticPath CanvasReframe CanvasMedia DocumentAudio DocumentEditor
             DocumentModel DocumentLayerHistory DocumentAssetLayerHistory DocumentAssetLayerHistoryAllocation DocumentStrokeHistory DocumentStrokeHistoryAllocation DocumentGrowingStroke DocumentGrowingStrokeAllocation DocumentGrowingStroke8K DocumentCompoundHistory DocumentCompoundHistoryAllocation FrameRenderer FrameCompositionReuse FrameOverlayRender FrameOverlayRender8K FrameOverlayRenderManyChunks FrameOverlayFile IiscCodec LayerCompositing MaskStack MaskRegion MaskRegionFile8K LayerStructureFile RasterSampling
             StableDiffusionGenerationParameters StableDiffusionMetadata TimelineEditor TimelineProject Validation VectorEditor)
         add_executable(iiSharedCanvasNative${_case}Test "tests/${_case}Test.cpp")
         target_link_libraries(iiSharedCanvasNative${_case}Test PRIVATE iiSharedCanvas::Native)
+        if(TARGET iiSharedCanvasWindowsAllocationProbe AND _case IN_LIST _iisc_windows_allocator_cases)
+            target_sources(iiSharedCanvasNative${_case}Test PRIVATE $<TARGET_OBJECTS:iiSharedCanvasWindowsAllocationProbe>)
+            target_compile_definitions(iiSharedCanvasNative${_case}Test PRIVATE IISC_TEST_WINDOWS_SHARED_ALLOCATOR=1)
+        endif()
         target_compile_definitions(iiSharedCanvasNative${_case}Test PRIVATE
             IISHAREDCANVAS_TEST_OUTPUT_DIR="${_iisc_test_work}/native-test-output"
             IISHAREDCANVAS_TEST_RESOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/resources")
@@ -411,6 +446,26 @@ if(BUILD_TESTING)
     get_property(_native_tests DIRECTORY PROPERTY TESTS)
     set_tests_properties(${_native_tests} PROPERTIES ENVIRONMENT "TMPDIR=${_iisc_test_work}/native-tmp;TMP=${_iisc_test_work}/native-tmp;TEMP=${_iisc_test_work}/native-tmp")
     set_tests_properties(${_native_tests} PROPERTIES ENVIRONMENT_MODIFICATION "DYLD_LIBRARY_PATH=unset:;DYLD_FALLBACK_LIBRARY_PATH=unset:;DYLD_FRAMEWORK_PATH=unset:;LD_LIBRARY_PATH=unset:")
+    if(_iisc_verify_windows_core)
+        # The global SDK may contain a same-named but incompatible DLL. Keep
+        # this test on the exact Runtime package selected by CMake.
+        foreach(_test IN ITEMS iiSharedCanvas.Native.AsyncRuntime iiSharedCanvas.Native.AsyncRuntimeWrongCore)
+            set_property(TEST ${_test} APPEND PROPERTY ENVIRONMENT_MODIFICATION
+                "PATH=path_list_prepend:$<TARGET_FILE_DIR:iiSDKCore::iiSDKCore>")
+            set_property(TEST ${_test} APPEND PROPERTY ENVIRONMENT
+                "IISC_CORE_MODULE_NAME=$<TARGET_FILE_NAME:iiSDKCore::iiSDKCore>")
+        endforeach()
+        set_property(TEST iiSharedCanvas.Native.AsyncRuntime APPEND PROPERTY ENVIRONMENT
+            "IISC_EXPECTED_CORE_DLL=$<TARGET_FILE:iiSDKCore::iiSDKCore>")
+        set_property(TEST iiSharedCanvas.Native.AsyncRuntimeWrongCore APPEND PROPERTY ENVIRONMENT
+            "IISC_EXPECTED_CORE_DLL=$<TARGET_FILE:iiSharedCanvasNativeAsyncRuntimeTest>")
+    endif()
+    if(TARGET iiSharedCanvasWindowsAllocationProbeTest)
+        set_property(TEST iiSharedCanvas.Native.WindowsSharedAllocationProbe APPEND PROPERTY ENVIRONMENT
+            "IISC_EXPECTED_CANVAS_DLL=$<TARGET_FILE:iiSharedCanvasNative>")
+        set_property(TEST iiSharedCanvas.Native.WindowsSharedAllocationWrongDll APPEND PROPERTY ENVIRONMENT
+            "IISC_EXPECTED_CANVAS_DLL=$<TARGET_FILE:iiSharedCanvasWindowsAllocationProbeTest>")
+    endif()
 endif()
 install(TARGETS iiSharedCanvasNative EXPORT iiSharedCanvasNativeTargets
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}

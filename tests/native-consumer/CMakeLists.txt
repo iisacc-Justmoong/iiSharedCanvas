@@ -5,7 +5,7 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/iiSharedCanvasTestWorkDir.cmake
 iisc_configure_test_work_dir(_iisc_test_work "${CMAKE_CURRENT_SOURCE_DIR}/../../resources")
 set(CMAKE_DISABLE_FIND_PACKAGE_Qt5 ON)
 set(CMAKE_DISABLE_FIND_PACKAGE_Qt6 ON)
-find_package(iiSharedCanvasNative 0.40 CONFIG REQUIRED)
+find_package(iiSharedCanvasNative 0.53 CONFIG REQUIRED)
 if(TARGET Qt6::Core OR TARGET Qt6::Gui OR TARGET Qt5::Core)
     message(FATAL_ERROR "The native installed consumer imported Qt")
 endif()
@@ -331,6 +331,21 @@ endif()
 set_tests_properties(NativeCanvas.AudioPreview NativeCanvas.CameraRaw NativeCanvas.Media NativeCanvas.IiscUpgrade NativeCanvas.UpgradeCLI NativeCanvas.LayeredCLI NativeCanvas.TimelineCLI PROPERTIES
     ENVIRONMENT_MODIFICATION "DYLD_LIBRARY_PATH=unset:;DYLD_FALLBACK_LIBRARY_PATH=unset:;DYLD_FRAMEWORK_PATH=unset:;LD_LIBRARY_PATH=unset:")
 
+get_target_property(_iisc_consumer_library_type iiSharedCanvas::Native TYPE)
+if(WIN32 AND MSVC AND _iisc_consumer_library_type STREQUAL "SHARED_LIBRARY")
+    add_library(native-canvas-windows-allocation-probe OBJECT ../WindowsSharedAllocationProbe.cpp)
+    target_compile_features(native-canvas-windows-allocation-probe PRIVATE cxx_std_23)
+    foreach(_target bitmap-history-allocation bitmap-file-region working-snapshot-allocation
+            layer-file-edit mask-region layer-structure-file document-layer-history
+            document-asset-layer-history document-stroke-history document-compound-history)
+        target_sources(${_target} PRIVATE $<TARGET_OBJECTS:native-canvas-windows-allocation-probe>)
+    endforeach()
+    add_executable(windows-shared-allocation-probe ../WindowsSharedAllocationProbeTest.cpp
+        $<TARGET_OBJECTS:native-canvas-windows-allocation-probe>)
+    target_link_libraries(windows-shared-allocation-probe PRIVATE iiSharedCanvas::Native)
+    add_test(NAME NativeCanvas.WindowsSharedAllocationProbe COMMAND windows-shared-allocation-probe)
+endif()
+
 # Keep every test-created temporary artifact under this build tree, even when
 # the invoking shell's system TMPDIR points outside the workspace.
 file(MAKE_DIRECTORY "${_iisc_test_work}/native-tmp")
@@ -344,4 +359,8 @@ get_property(_iisc_consumer_tests DIRECTORY PROPERTY TESTS)
 if(_iisc_consumer_tests)
     set_property(TEST ${_iisc_consumer_tests} APPEND PROPERTY ENVIRONMENT
         "TMPDIR=${_iisc_test_work}/consumer-tmp" "TMP=${_iisc_test_work}/consumer-tmp" "TEMP=${_iisc_test_work}/consumer-tmp")
+endif()
+if(TARGET windows-shared-allocation-probe)
+    set_property(TEST NativeCanvas.WindowsSharedAllocationProbe APPEND PROPERTY ENVIRONMENT
+        "IISC_EXPECTED_CANVAS_DLL=$<TARGET_FILE:iiSharedCanvas::Native>")
 endif()
